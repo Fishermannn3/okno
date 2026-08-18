@@ -56,7 +56,9 @@ def test_every_callback_fits_the_telegram_limit():
         kb.times(12, [slot], MSK),
         kb.confirm(12, slot),
         kb.after_booking(999_999_999),
-        kb.my_bookings([booking()], 999_999_999),
+        kb.my_bookings([booking()], 999_999_999, MSK),
+        kb.reschedule_days(uuid.uuid4(), 999_999_999, [(date(2026, 8, 18), 5)], date(2026, 8, 18)),
+        kb.reschedule_times(uuid.uuid4(), [slot], MSK),
         kb.cancel_confirm(uuid.uuid4(), 999_999_999),
         kb.pick_another(999_999_999),
         kb.alternatives(12, [slot], MSK, 999_999_999),
@@ -93,6 +95,9 @@ async def test_every_callback_prefix_has_a_handler():
         "my_bookings",
         "ask_cancel",
         "do_cancel",
+        "reschedule_pick_day",
+        "reschedule_pick_time",
+        "do_reschedule",
         "onboard_niche",
     }
     assert expected <= registered

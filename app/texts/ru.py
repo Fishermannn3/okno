@@ -145,6 +145,7 @@ BTN_CANCEL = "Отменить"
 BTN_CANCEL_YES = "Да, отменить"
 BTN_KEEP = "Оставить"
 BTN_PICK_ANOTHER = "Выбрать другое время"
+BTN_RESCHEDULE = "Перенести"
 BTN_MORE_DAYS = "Показать больше дней"
 
 PING = "Работаю."

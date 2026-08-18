@@ -209,3 +209,83 @@ async def test_two_masters_do_not_see_each_others_slots(session):
         date_from=WORKDAY, date_to=WORKDAY, now=NOW,
     )
     assert at(15) in days[0].slots
+
+
+# ---------------------------------------------------------------- перенос
+
+
+async def test_reschedule_moves_the_booking_and_frees_the_old_slot(session):
+    master, service = await make_master(session)
+    client = await make_client(session)
+
+    booking = await booking_service.create_booking(
+        session, master=master, client=client, service=service, starts_at=at(15), now=NOW
+    )
+    moved = await booking_service.reschedule_booking(
+        session, booking, master=master, service=service, new_starts_at=at(17), now=NOW
+    )
+
+    assert moved.id != booking.id
+    assert moved.starts_at == at(17)
+    assert booking.status is BookingStatus.cancelled_by_client
+
+    days = await booking_service.available_slots(
+        session, master, service, date_from=WORKDAY, date_to=WORKDAY, now=NOW
+    )
+    assert at(15) in days[0].slots
+    assert at(17) not in days[0].slots
+
+
+async def test_reschedule_onto_overlapping_time_works(session):
+    """Сдвиг на полчаса пересекается со старой записью — она не должна мешать
+    сама себе, иначе клиент не может подвинуть время на чуть-чуть."""
+    master, service = await make_master(session)
+    client = await make_client(session)
+
+    booking = await booking_service.create_booking(
+        session, master=master, client=client, service=service, starts_at=at(15), now=NOW
+    )
+    moved = await booking_service.reschedule_booking(
+        session, booking, master=master, service=service,
+        new_starts_at=at(15, 30), now=NOW,
+    )
+    assert moved.starts_at == at(15, 30)
+
+
+async def test_failed_reschedule_leaves_the_original_booking_alive(session):
+    """Если новое время занято, старая запись обязана остаться на месте —
+    иначе клиент теряет запись, ничего не получив взамен."""
+    master, service = await make_master(session)
+    mine = await make_client(session, 900_501, "Мария")
+    other = await make_client(session, 900_502, "Ольга")
+
+    booking = await booking_service.create_booking(
+        session, master=master, client=mine, service=service, starts_at=at(11), now=NOW
+    )
+    await booking_service.create_booking(
+        session, master=master, client=other, service=service, starts_at=at(15), now=NOW
+    )
+
+    with pytest.raises(SlotTaken):
+        await booking_service.reschedule_booking(
+            session, booking, master=master, service=service,
+            new_starts_at=at(15), now=NOW,
+        )
+
+    assert booking.status is BookingStatus.pending
+    assert booking.cancelled_at is None
+    assert booking.starts_at == at(11)
+
+
+async def test_reschedule_too_close_is_refused(session):
+    master, service = await make_master(session)
+    client = await make_client(session)
+
+    booking = await booking_service.create_booking(
+        session, master=master, client=client, service=service, starts_at=at(15), now=NOW
+    )
+    with pytest.raises(TooLate):
+        await booking_service.reschedule_booking(
+            session, booking, master=master, service=service,
+            new_starts_at=NOW + timedelta(minutes=20), now=NOW,
+        )

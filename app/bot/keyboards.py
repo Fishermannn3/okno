@@ -104,15 +104,54 @@ def after_booking(master_id: int) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def my_bookings(items: Sequence[Booking], master_id: int) -> InlineKeyboardMarkup:
+def my_bookings(
+    items: Sequence[Booking], master_id: int, tz: ZoneInfo
+) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for booking in items:
-        kb.button(
-            text=f"{ru.BTN_CANCEL} · {booking.starts_at.strftime('%d.%m %H:%M')}",
-            callback_data=f"cx:{booking.id.hex}",
+        when = fmt.clock(booking.starts_at, tz)
+        day = booking.starts_at.astimezone(tz).strftime("%d.%m")
+        kb.row(
+            InlineKeyboardButton(
+                text=f"{ru.BTN_RESCHEDULE} {day} {when}",
+                callback_data=f"rs:{booking.id.hex}",
+            ),
+            InlineKeyboardButton(text=ru.BTN_CANCEL, callback_data=f"cx:{booking.id.hex}"),
         )
-    kb.button(text=ru.BTN_BOOK, callback_data=f"svcs:{master_id}")
+    kb.row(InlineKeyboardButton(text=ru.BTN_BOOK, callback_data=f"svcs:{master_id}"))
+    return kb.as_markup()
+
+
+def reschedule_days(
+    booking_id: uuid.UUID,
+    master_id: int,
+    available: Sequence[tuple[date, int]],
+    today: date,
+    *,
+    limit: int = DAYS_SHOWN,
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for day, count in available[:limit]:
+        kb.button(
+            text=f"{fmt.day_label(day, today)} · {fmt.slots_word(count)}",
+            callback_data=f"rsd:{booking_id.hex}:{fmt.epoch_day(day)}",
+        )
+    kb.button(text=ru.BTN_BACK, callback_data=f"my:{master_id}")
     kb.adjust(1)
+    return kb.as_markup()
+
+
+def reschedule_times(
+    booking_id: uuid.UUID, slots: Sequence[datetime], tz: ZoneInfo
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for slot in slots:
+        kb.button(
+            text=fmt.clock(slot, tz),
+            callback_data=f"rst:{booking_id.hex}:{fmt.epoch_minutes(slot)}",
+        )
+    kb.adjust(TIMES_PER_ROW)
+    kb.row(InlineKeyboardButton(text=ru.BTN_BACK, callback_data=f"rs:{booking_id.hex}"))
     return kb.as_markup()
 
 

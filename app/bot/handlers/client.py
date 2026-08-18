@@ -332,7 +332,7 @@ async def my_bookings(call: CallbackQuery, session: AsyncSession) -> None:
 
     if not future and not past:
         await call.message.edit_text(
-            ru.MY_BOOKINGS_EMPTY, reply_markup=kb.my_bookings([], master.id)
+            ru.MY_BOOKINGS_EMPTY, reply_markup=kb.my_bookings([], master.id, tz)
         )
         await call.answer()
         return
@@ -354,8 +354,114 @@ async def my_bookings(call: CallbackQuery, session: AsyncSession) -> None:
                 service=service.title if service else "—",
             )
 
-    await call.message.edit_text(text, reply_markup=kb.my_bookings(future, master.id))
+    await call.message.edit_text(text, reply_markup=kb.my_bookings(future, master.id, tz))
     await call.answer()
+
+
+# ---------------------------------------------------------------- перенос
+
+
+@router.callback_query(F.data.startswith("rs:"))
+async def reschedule_pick_day(call: CallbackQuery, session: AsyncSession) -> None:
+    booking = await _own_booking(call, session)
+    if booking is None:
+        return
+    master = await session.get(Master, booking.master_id)
+    service = await session.get(Service, booking.service_id)
+    tz = ZoneInfo(master.tz)
+    today = datetime.now(tz).date()
+
+    days = await booking_service.available_slots(session, master, service)
+    if not days:
+        await call.answer(ru.RESCHEDULE_NO_SLOTS, show_alert=True)
+        return
+
+    await call.message.edit_text(
+        ru.RESCHEDULE_PICK_DAY.format(
+            service=service.title, when=fmt.when(booking.starts_at, tz, today)
+        ),
+        reply_markup=kb.reschedule_days(
+            booking.id, master.id, [(d.day, len(d.slots)) for d in days], today
+        ),
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("rsd:"))
+async def reschedule_pick_time(call: CallbackQuery, session: AsyncSession) -> None:
+    booking = await _own_booking(call, session)
+    if booking is None:
+        return
+    master = await session.get(Master, booking.master_id)
+    service = await session.get(Service, booking.service_id)
+    tz = ZoneInfo(master.tz)
+
+    day = fmt.from_epoch_day(int(call.data.split(":")[2]))
+    days = await booking_service.available_slots(
+        session, master, service, date_from=day, date_to=day
+    )
+    slots = days[0].slots if days else []
+    if not slots:
+        await call.answer(ru.NO_TIMES, show_alert=True)
+        return
+
+    await call.message.edit_text(
+        ru.RESCHEDULE_PICK_TIME.format(service=service.title, day=fmt.day_full(day)),
+        reply_markup=kb.reschedule_times(booking.id, slots, tz),
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("rst:"))
+async def do_reschedule(call: CallbackQuery, session: AsyncSession, bot: Bot) -> None:
+    booking = await _own_booking(call, session)
+    if booking is None:
+        return
+    master = await session.get(Master, booking.master_id)
+    service = await session.get(Service, booking.service_id)
+    tz = ZoneInfo(master.tz)
+    today = datetime.now(tz).date()
+
+    new_start = fmt.from_epoch_minutes(int(call.data.split(":")[2]))
+    was = fmt.when(booking.starts_at, tz, today)
+
+    try:
+        moved = await booking_service.reschedule_booking(
+            session,
+            booking,
+            master=master,
+            service=service,
+            new_starts_at=new_start,
+        )
+    except SlotTaken:
+        await call.answer(ru.ERR_SLOT_TAKEN, show_alert=True)
+        await reschedule_pick_day(call, session)
+        return
+    except TooLate:
+        await call.answer(ru.ERR_TOO_LATE, show_alert=True)
+        return
+
+    now_text = fmt.when(moved.starts_at, tz, today)
+    await call.message.edit_text(
+        ru.RESCHEDULED.format(service=service.title, was=was, now=now_text),
+        reply_markup=kb.after_booking(master.id),
+    )
+    await call.answer()
+
+    try:
+        await bot.send_message(
+            master.tg_user_id,
+            ru.RESCHEDULED_FOR_MASTER.format(
+                client=call.from_user.full_name,
+                service=service.title,
+                was=was,
+                now=now_text,
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("master_notify_failed", master_id=master.id, error=str(exc))
+
+    log.info("booking_rescheduled", old=str(booking.id), new=str(moved.id))
 
 
 # ---------------------------------------------------------------- отмена

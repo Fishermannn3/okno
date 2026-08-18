@@ -185,3 +185,61 @@ async def confirm_booking(
     booking.confirmed_at = now or datetime.now(UTC)
     await session.flush()
     return booking
+
+
+async def reschedule_booking(
+    session: AsyncSession,
+    booking: Booking,
+    *,
+    master: Master,
+    service: Service,
+    new_starts_at: datetime,
+    now: datetime | None = None,
+) -> Booking:
+    """Перенос — одна транзакция: старое время освобождается только вместе
+    с успешным захватом нового.
+
+    Порядок важен. Сначала снимаем старую запись — иначе она помешает сама
+    себе при сдвиге на полчаса, когда новое время пересекается со старым.
+    Если вставка не удалась, откат точки сохранения возвращает всё как было.
+    """
+    now = now or datetime.now(UTC)
+
+    if new_starts_at < now + timedelta(minutes=MIN_LEAD_MIN):
+        raise TooLate
+
+    tz = ZoneInfo(master.tz)
+    moved = Booking(
+        id=uuid.uuid4(),
+        master_id=master.id,
+        client_id=booking.client_id,
+        service_id=service.id,
+        starts_at=new_starts_at,
+        ends_at=new_starts_at + timedelta(minutes=service.duration_min + service.buffer_min),
+        business_date=business_date_of(new_starts_at, tz),
+        status=BookingStatus.pending,
+        source=booking.source,
+        price_amount=booking.price_amount,
+        discount_amount=booking.discount_amount,
+        points_amount=booking.points_amount,
+        created_by=booking.created_by,
+    )
+
+    try:
+        async with session.begin_nested():
+            booking.status = BookingStatus.cancelled_by_client
+            booking.cancelled_at = now
+            booking.cancel_reason = "перенос"
+            await session.flush()
+
+            session.add(moved)
+            await session.flush()
+    except IntegrityError as exc:
+        # Откат вернул строку в базе, но объект в памяти протух. Без перечитки
+        # первое же обращение к его полям уйдёт в ленивую загрузку и упадёт.
+        await session.refresh(booking)
+        if _violated(exc) == "bookings_no_overlap":
+            raise SlotTaken from exc
+        raise
+
+    return moved
