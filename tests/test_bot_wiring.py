@@ -70,6 +70,11 @@ def test_every_callback_fits_the_telegram_limit():
         kb.day_closing([booking()], {booking().id.hex}, {1: "Мария"}, MSK),
         kb.payment_method(),
         kb.money_screen(),
+        kb.reminder(uuid.uuid4()),
+        kb.review(uuid.uuid4()),
+        kb.reactivation(12, 999_999_999),
+        kb.waitlist_join(12, 999_999_999),
+        kb.waitlist_offer(999_999_999),
     ]
     for markup in markups:
         for data in all_callback_data(markup):
@@ -121,6 +126,11 @@ async def test_every_callback_prefix_has_a_handler():
         "finish_closing",
         "show_sources",
         "ask_plan",
+        "confirm",
+        "save_rating",
+        "join_waitlist",
+        "accept_offer",
+        "skip_offer",
     }
     assert expected <= registered
 

@@ -7,6 +7,7 @@
 
 import asyncio
 import sys
+from contextlib import suppress
 
 from aiogram import Bot, Dispatcher
 from aiogram.types import BotCommand
@@ -17,6 +18,7 @@ from app.config import settings
 from app.db.session import SessionFactory, dispose_engine
 from app.logging_setup import get_logger, setup_logging
 from app.runtime import configure_event_loop
+from app.workers.loop import run_forever
 
 log = get_logger(__name__)
 
@@ -52,7 +54,15 @@ async def run(bot: Bot, dp: Dispatcher) -> None:
     log.info("polling_started", bot=me.username, id=me.id)
     print(f"Бот @{me.username} запущен. Остановить — Ctrl+C")
 
-    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    # Напоминания и рассылки идут в том же процессе: отдельный воркер и брокер
+    # при десятках мастеров были бы лишними движущимися частями.
+    worker = asyncio.create_task(run_forever(bot))
+    try:
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    finally:
+        worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker
 
 
 async def main() -> None:

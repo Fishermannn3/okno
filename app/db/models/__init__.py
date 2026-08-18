@@ -17,6 +17,7 @@ from app.db.models.loyalty import (
 from app.db.models.masters import Master, Service, TimeOff, WorkingHours
 from app.db.models.money import DayClosure, Expense, Payment, SalesPlan
 from app.db.models.ops import Event, Outbox, Photo, WaitlistEntry
+from app.db.models.reviews import Review
 
 __all__ = [
     "Base",
@@ -34,6 +35,7 @@ __all__ = [
     "PointsLedger",
     "PointsLot",
     "Redemption",
+    "Review",
     "Referral",
     "Reward",
     "SalesPlan",

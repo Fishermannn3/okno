@@ -22,12 +22,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.enums import Actor, BookingStatus, PaymentKind, PaymentMethod
 from app.db.models import Booking, DayClosure, Master, Payment, SalesPlan, WorkingHours
 from app.db.repo import bookings_of_day
+from app.services import clients as client_stats
 
 #: Записи с коротким плечом — только они дают темп, иначе двойной счёт
 #: с уже забронированной частью месяца.
 SHORT_LEAD_DAYS = 7
 PLAN_ROUNDING = 5_000
 PLAN_LOAD_FACTOR = Decimal("0.75")
+#: Больше этого за день мастер физически не примет. Нужно, чтобы не
+#: показывать «заполните 76 окон за 11 дней» — такая подсказка врёт.
+MAX_SLOTS_PER_DAY = 5
 
 
 def month_bounds(day: date) -> tuple[date, date]:
@@ -118,6 +122,9 @@ async def close_day(
         if booking.id in attended:
             booking.status = BookingStatus.completed
             visits += 1
+            await client_stats.register_visit(
+                session, master_id=master.id, booking=booking, now=now
+            )
             if method is not None:
                 await record_payment(
                     session,
@@ -134,6 +141,9 @@ async def close_day(
         else:
             booking.status = BookingStatus.no_show
             no_shows += 1
+            await client_stats.register_no_show(
+                session, master_id=master.id, client_id=booking.client_id
+            )
 
     closure = await session.get(DayClosure, (master.id, business_date))
     if closure is None:
@@ -165,6 +175,18 @@ class PlanFact:
     days_left: int
     avg_check: Decimal
     unpaid: Decimal
+
+    @property
+    def reachable(self) -> bool:
+        """Влезает ли разрыв в оставшуюся вместимость расписания.
+
+        Без истории средний чек неизвестен, и судить не из чего — тогда
+        не пугаем мастера, а молчим.
+        """
+        if self.gap <= 0 or self.avg_check <= 0:
+            return True
+        capacity = Decimal(self.days_left * MAX_SLOTS_PER_DAY) * self.avg_check
+        return self.gap <= capacity
 
     @property
     def status(self) -> str:

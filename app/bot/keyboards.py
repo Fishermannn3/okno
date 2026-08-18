@@ -294,3 +294,46 @@ def money_screen() -> InlineKeyboardMarkup:
     kb.button(text=ru.BTN_SET_PLAN, callback_data="mplan")
     kb.adjust(1)
     return kb.as_markup()
+
+
+def reminder(booking_id: uuid.UUID) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(text=ru.BTN_WILL_COME, callback_data=f"cf:{booking_id.hex}"),
+        InlineKeyboardButton(text=ru.BTN_RESCHEDULE, callback_data=f"rs:{booking_id.hex}"),
+    )
+    kb.row(InlineKeyboardButton(text=ru.BTN_CANT_COME, callback_data=f"cx:{booking_id.hex}"))
+    return kb.as_markup()
+
+
+def review(booking_id: uuid.UUID) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for rating in range(1, 6):
+        kb.button(text="⭐" * rating, callback_data=f"rv:{booking_id.hex}:{rating}")
+    kb.adjust(5)
+    return kb.as_markup()
+
+
+def reactivation(service_id: int, master_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_SIGN_UP, callback_data=f"day:{service_id}")
+    kb.button(text=ru.BTN_BOOK, callback_data=f"svcs:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def waitlist_join(service_id: int, master_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_JOIN_WAITLIST, callback_data=f"wl:{service_id}")
+    kb.button(text=ru.BTN_BACK, callback_data=f"svcs:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def waitlist_offer(entry_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(text=ru.BTN_TAKE_SLOT, callback_data=f"wla:{entry_id}"),
+        InlineKeyboardButton(text=ru.BTN_SKIP_SLOT, callback_data=f"wls:{entry_id}"),
+    )
+    return kb.as_markup()

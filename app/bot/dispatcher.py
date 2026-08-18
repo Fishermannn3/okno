@@ -5,7 +5,14 @@ from aiogram.fsm.storage.base import BaseStorage
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.storage.redis import RedisStorage
 
-from app.bot.handlers import client, common, master, master_edit, master_money
+from app.bot.handlers import (
+    automation,
+    client,
+    common,
+    master,
+    master_edit,
+    master_money,
+)
 from app.config import settings
 from app.db.middleware import DbSessionMiddleware
 from app.logging_setup import get_logger
@@ -57,6 +64,7 @@ async def build_dispatcher() -> Dispatcher:
     dp.include_router(master_edit.router)
     dp.include_router(master_money.router)
     dp.include_router(common.router)
+    dp.include_router(automation.router)
     dp.include_router(client.router)
 
     _dispatcher = dp

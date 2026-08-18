@@ -166,3 +166,40 @@ async def test_revenue_by_source_feeds_the_bot_earned_report(session):
     assert rows
     sources = {str(source): total for source, _, total in rows}
     assert sources["direct"] == Decimal(service.price) * 3
+
+
+async def test_unreachable_gap_is_reported_as_such(session):
+    """«Заполните 76 окон за 11 дней» — подсказка, которая врёт."""
+    master, service, bookings = await setup(session)
+    await money_service.close_day(
+        session, master=master, business_date=WORKDAY,
+        attended={b.id for b in bookings}, method=PaymentMethod.transfer, now=AFTER,
+    )
+    await money_service.set_plan(session, master, date(2030, 3, 1), Decimal("900000"))
+
+    pf = await money_service.plan_fact(session, master, today=date(2030, 3, 28))
+    assert pf.gap > 0
+    assert pf.avg_check > 0
+    assert pf.reachable is False
+
+
+async def test_without_history_we_do_not_scare_the_master(session):
+    """Средний чек неизвестен — судить о достижимости не из чего."""
+    master, _, _ = await setup(session, clients=0)
+    await money_service.set_plan(session, master, date(2030, 3, 1), Decimal("500000"))
+
+    pf = await money_service.plan_fact(session, master, today=date(2030, 3, 28))
+    assert pf.avg_check == Decimal(0)
+    assert pf.reachable is True
+
+
+async def test_realistic_gap_stays_reachable(session):
+    master, service, bookings = await setup(session)
+    await money_service.close_day(
+        session, master=master, business_date=WORKDAY,
+        attended={b.id for b in bookings}, method=PaymentMethod.transfer, now=AFTER,
+    )
+    await money_service.set_plan(session, master, date(2030, 3, 1), Decimal("12000"))
+
+    pf = await money_service.plan_fact(session, master, today=WORKDAY)
+    assert pf.reachable is True

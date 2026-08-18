@@ -14,6 +14,7 @@ from aiogram.types import CallbackQuery
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.handlers.automation import offer_freed_slot
 from app.db import repo
 from app.db.enums import BookingSource
 from app.db.models import Booking, Master, Service
@@ -28,6 +29,7 @@ from app.domain.errors import (
 from app.logging_setup import get_logger
 from app.services import booking as booking_service
 from app.texts import ru
+from app.workers import planner
 
 log = get_logger(__name__)
 router = Router(name="client")
@@ -123,8 +125,8 @@ async def choose_day(call: CallbackQuery, session: AsyncSession) -> None:
 
     if not days:
         await call.message.edit_text(
-            ru.NO_DAYS.format(service=service.title),
-            reply_markup=kb.services(await repo.active_services(session, master.id), master.id),
+            ru.WAITLIST_ASK.format(service=service.title),
+            reply_markup=kb.waitlist_join(service.id, master.id),
         )
         await call.answer()
         return
@@ -246,6 +248,7 @@ async def make_booking(
     await call.message.edit_text(text, reply_markup=kb.after_booking(master.id))
     await call.answer()
 
+    await planner.plan_reminders(session, datetime.now(UTC))
     await _notify_master(bot, master, booking, service, client.name, tz, today)
     log.info(
         "booking_created",
@@ -277,8 +280,8 @@ async def _offer_alternatives(
     nearest = [slot for day in days for slot in day.slots][:ALTERNATIVES_SHOWN]
     if not nearest:
         await call.message.edit_text(
-            ru.NO_DAYS.format(service=service.title),
-            reply_markup=kb.pick_another(master.id),
+            ru.WAITLIST_ASK.format(service=service.title),
+            reply_markup=kb.waitlist_join(service.id, master.id),
         )
     else:
         await call.message.edit_text(
@@ -441,6 +444,11 @@ async def do_reschedule(call: CallbackQuery, session: AsyncSession, bot: Bot) ->
         await call.answer(ru.ERR_TOO_LATE, show_alert=True)
         return
 
+    await planner.cancel_reminders(session, booking.id)
+    await offer_freed_slot(
+        session, master=master, booking=booking, exclude_client_id=booking.client_id
+    )
+
     now_text = fmt.when(moved.starts_at, tz, today)
     await call.message.edit_text(
         ru.RESCHEDULED.format(service=service.title, was=was, now=now_text),
@@ -501,6 +509,10 @@ async def do_cancel(call: CallbackQuery, session: AsyncSession, bot: Bot) -> Non
     when_text = fmt.when(booking.starts_at, tz, today)
 
     await booking_service.cancel_booking(session, booking, by_client=True, now=now)
+    await planner.cancel_reminders(session, booking.id)
+    await offer_freed_slot(
+        session, master=master, booking=booking, exclude_client_id=booking.client_id
+    )
 
     await call.message.edit_text(
         ru.CANCELLED.format(when=when_text), reply_markup=kb.pick_another(master.id)

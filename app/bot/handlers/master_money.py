@@ -212,7 +212,12 @@ async def _send_money(message: Message, session: AsyncSession, master: Master) -
         )
         return
 
-    if pf.gap > 0 and pf.slots_needed:
+    if pf.gap > 0 and not pf.reachable:
+        # Честнее предложить пересмотреть план, чем звать заполнить 76 окон.
+        gap_line = ru.MONEY_UNREACHABLE.format(
+            gap=fmt.money(pf.gap), days=pf.days_left
+        )
+    elif pf.gap > 0 and pf.slots_needed:
         gap_line = ru.MONEY_GAP.format(
             gap=fmt.money(pf.gap), slots=fmt.slots_word(pf.slots_needed)
         )
