@@ -34,6 +34,7 @@ REVIEW_DELAY = timedelta(hours=2)
 REACTIVATION_COOLDOWN_DAYS = 14
 DORMANT_DAYS = 90
 CYCLE_SLACK_DAYS = 2
+SUBSCRIPTION_WARN_DAYS = 3
 
 
 async def plan_all(session: AsyncSession, now: datetime | None = None) -> dict[str, int]:
@@ -43,6 +44,7 @@ async def plan_all(session: AsyncSession, now: datetime | None = None) -> dict[s
         "reviews": await plan_reviews(session, now),
         "morning": await plan_morning(session, now),
         "reactivation": await plan_reactivation(session, now),
+        "subscription": await plan_subscription_notices(session, now),
     }
 
 
@@ -65,8 +67,12 @@ async def plan_reminders(session: AsyncSession, now: datetime) -> int:
         )
     )
 
+    paid = {m.id for m in await _active_masters(session, now)}
+
     planned = 0
     for booking in rows:
+        if booking.master_id not in paid:
+            continue
         client = await session.get(Client, booking.client_id)
         if client is None or client.tg_user_id is None or client.is_bot_blocked:
             continue
@@ -131,7 +137,7 @@ async def plan_reviews(session: AsyncSession, now: datetime) -> int:
 
 async def plan_morning(session: AsyncSession, now: datetime) -> int:
     planned = 0
-    for master in await _active_masters(session):
+    for master in await _active_masters(session, now):
         tz = ZoneInfo(master.tz)
         local = now.astimezone(tz)
         if local.hour != MORNING_HOUR:
@@ -149,12 +155,53 @@ async def plan_morning(session: AsyncSession, now: datetime) -> int:
     return planned
 
 
+# ---------------------------------------------------------------- подписка
+
+
+async def plan_subscription_notices(session: AsyncSession, now: datetime) -> int:
+    """Предупреждение за три дня и сообщение в день окончания.
+
+    Шлём в рабочее время мастера: письмо в три ночи о деньгах — плохой способ
+    начать разговор об оплате.
+    """
+    rows = await session.scalars(
+        select(Master).where(Master.is_active.is_(True), Master.plan_until.isnot(None))
+    )
+
+    planned = 0
+    for master in rows:
+        tz = ZoneInfo(master.tz)
+        local = now.astimezone(tz)
+        if local.hour != MORNING_HOUR:
+            continue
+
+        left = (master.plan_until - now).days
+        if left == SUBSCRIPTION_WARN_DAYS:
+            kind = "sub_warn"
+        elif -1 <= left < 0:
+            kind = "sub_ended"
+        else:
+            continue
+
+        created = await outbox.enqueue(
+            session,
+            chat_id=master.tg_user_id,
+            kind=kind,
+            dedup_key=f"{kind}:{master.id}:{local.date()}",
+            scheduled_at=now,
+            payload={"master_id": master.id, "days": max(left, 0)},
+            master_id=master.id,
+        )
+        planned += 1 if created else 0
+    return planned
+
+
 # ---------------------------------------------------------------- реактивация
 
 
 async def plan_reactivation(session: AsyncSession, now: datetime) -> int:
     planned = 0
-    for master in await _active_masters(session):
+    for master in await _active_masters(session, now):
         tz = ZoneInfo(master.tz)
         local = now.astimezone(tz)
         if local.hour != REACTIVATION_HOUR:
@@ -265,9 +312,9 @@ async def _recently_reactivated(
     return recent is not None
 
 
-async def _active_masters(session: AsyncSession) -> list[Master]:
-    rows = await session.scalars(select(Master).where(Master.is_active.is_(True)))
-    return list(rows)
+async def _active_masters(session: AsyncSession, now: datetime) -> list[Master]:
+    """Только с действующей подпиской: автоматика — это и есть платная часть."""
+    return await repo.masters_with_active_plan(session, now)
 
 
 def next_run_after(now: datetime, tz: ZoneInfo, hour: int) -> datetime:

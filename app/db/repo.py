@@ -311,3 +311,28 @@ async def client_stats(
     )
     visits, revenue, last = row.one()
     return visits, Decimal(revenue), last
+
+
+async def all_masters(session: AsyncSession) -> list[tuple[Master, int]]:
+    """Все мастера с числом записей — для админского списка."""
+    rows = await session.execute(
+        select(Master, func.count(Booking.id))
+        .outerjoin(Booking, Booking.master_id == Master.id)
+        .group_by(Master.id)
+        .order_by(Master.id)
+    )
+    return [(master, count) for master, count in rows]
+
+
+async def masters_with_active_plan(
+    session: AsyncSession, now: datetime
+) -> list[Master]:
+    """Мастера с оплаченной или пробной подпиской.
+
+    Автоматика работает только для них: напоминания и рассылки — это ровно
+    то, за что платят.
+    """
+    rows = await session.scalars(
+        select(Master).where(Master.is_active.is_(True), Master.plan_until > now)
+    )
+    return list(rows)

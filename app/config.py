@@ -18,12 +18,19 @@ class Settings(BaseSettings):
     webhook_secret: str = Field(default="")
     webhook_base_url: str = Field(default="")
     webhook_path: str = Field(default="/tg/webhook")
-    #: Пустой код закрывает регистрацию мастеров совсем.
+    #: Код нужен, только если регистрацию решили закрыть. Пусто = открыта всем.
     master_invite_code: str = Field(default="")
+    #: Кому доступны админские команды. Список id через запятую.
+    admin_ids: str = Field(default="")
 
     # Инфраструктура
     database_url: str = Field(default="postgresql+psycopg://okno:okno@localhost:5432/okno")
     redis_url: str = Field(default="redis://localhost:6379/0")
+
+    # Подписка
+    trial_days: int = Field(default=14)
+    price_month: int = Field(default=990)
+    pay_contact: str = Field(default="")
 
     # Прочее
     default_tz: str = Field(default="Europe/Moscow")
@@ -35,6 +42,10 @@ class Settings(BaseSettings):
         if not self.webhook_base_url:
             return ""
         return f"{self.webhook_base_url.rstrip('/')}{self.webhook_path}"
+
+    @property
+    def admins(self) -> set[int]:
+        return {int(x) for x in self.admin_ids.replace(" ", "").split(",") if x}
 
     @property
     def bot_configured(self) -> bool:

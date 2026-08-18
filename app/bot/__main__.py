@@ -29,7 +29,13 @@ COMMANDS = [
     BotCommand(command="tomorrow", description="Записи на завтра"),
     BotCommand(command="prices", description="Услуги и цены"),
     BotCommand(command="hours", description="Часы работы"),
+    BotCommand(command="off", description="Выходной или отпуск"),
+    BotCommand(command="clients", description="База клиентов"),
+    BotCommand(command="close", description="Закрыть день"),
+    BotCommand(command="money", description="Деньги и план"),
+    BotCommand(command="profile", description="Профиль и адрес"),
     BotCommand(command="link", description="Ссылка для клиентов"),
+    BotCommand(command="subscription", description="Подписка"),
 ]
 
 

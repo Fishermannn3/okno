@@ -337,3 +337,32 @@ def waitlist_offer(entry_id: int) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text=ru.BTN_SKIP_SLOT, callback_data=f"wls:{entry_id}"),
     )
     return kb.as_markup()
+
+
+def start_choice() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_I_AM_CLIENT, callback_data="who:client")
+    kb.button(text=ru.BTN_I_AM_MASTER, callback_data="who:master")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def pitch(trial_days: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(
+        text=ru.BTN_TRY_FREE.format(days=trial_days), callback_data="signup"
+    )
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def profile() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_EDIT_NAME, callback_data="pf:name")
+    kb.button(text=ru.BTN_EDIT_CITY, callback_data="pf:city")
+    kb.button(text=ru.BTN_EDIT_ADDRESS, callback_data="pf:address")
+    kb.button(text=ru.BTN_EDIT_DIRECTIONS, callback_data="pf:directions")
+    kb.button(text=ru.BTN_EDIT_PHONE, callback_data="pf:phone")
+    kb.button(text=ru.BTN_SUBSCRIPTION, callback_data="pf:sub")
+    kb.adjust(2)
+    return kb.as_markup()

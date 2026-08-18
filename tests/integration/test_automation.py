@@ -15,7 +15,7 @@ from app.db.enums import OutboxStatus, PaymentMethod, WaitlistStatus
 from app.db.models import Outbox
 from app.services import booking as booking_service
 from app.services import money as money_service
-from app.services import onboarding
+from app.services import onboarding, subscription
 from app.services import waitlist as waitlist_service
 from app.workers import planner, render
 
@@ -30,8 +30,11 @@ def at(hour: int, minute: int = 0) -> datetime:
 
 async def make_setup(session, tg: int = 920_001):
     master = await onboarding.create_master(
-        session, tg_user_id=tg, name="Анна Авто", city="Москва", niche_code="nails"
+        session, tg_user_id=tg, name="Анна Авто", city="Москва",
+        niche_code="nails", now=NOW,
     )
+    # Платящий мастер: автоматика работает только по действующей подписке.
+    await subscription.extend(session, master, days=365, now=NOW)
     service = (await repo.active_services(session, master.id))[0]
     client = await repo.upsert_client(session, tg_user_id=tg + 500, name="Мария Клиент")
     await repo.upsert_link(session, master.id, client.id)

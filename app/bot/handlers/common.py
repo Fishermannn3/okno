@@ -45,7 +45,7 @@ async def cmd_start(
         await message.answer(ru.MASTER_LINK.format(link=link_for(master.slug)))
         return
 
-    await message.answer(ru.START_NO_MASTER)
+    await message.answer(ru.START_CHOICE, reply_markup=kb.start_choice())
 
 
 async def _greet_client(message: Message, session: AsyncSession, payload) -> None:
@@ -75,3 +75,9 @@ async def _greet_client(message: Message, session: AsyncSession, payload) -> Non
 @router.message(Command("ping"))
 async def cmd_ping(message: Message) -> None:
     await message.answer(ru.PING)
+
+
+@router.message(Command("id"))
+async def cmd_id(message: Message) -> None:
+    """Нужен один раз — вписать свой id в ADMIN_IDS."""
+    await message.answer(ru.YOUR_ID.format(id=message.from_user.id))

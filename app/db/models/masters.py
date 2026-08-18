@@ -36,7 +36,10 @@ class Master(Base, PkMixin, CreatedAtMixin):
     niche: Mapped[str | None] = mapped_column(String(32))
 
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    #: Подписка действует до этой даты. Пусто — не работает вовсе.
     plan_until: Mapped[datetime | None]
+    #: Пробный период или уже оплачено. Снимается первым продлением.
+    is_trial: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     services: Mapped[list["Service"]] = relationship(back_populates="master", lazy="raise")
     working_hours: Mapped[list["WorkingHours"]] = relationship(

@@ -182,6 +182,24 @@ def _first_name(client: Client | None) -> str:
     return client.name.split()[0] if client.name else ""
 
 
+async def _subscription_notice(session: AsyncSession, entry: Outbox) -> Rendered | None:
+    master = await session.get(Master, entry.payload["master_id"])
+    if master is None:
+        return None
+
+    days = entry.payload.get("days", 0)
+    name = master.name.split()[0] if master.name else ""
+    if entry.kind == "sub_warn":
+        text = ru.SUB_WARN.format(
+            name=name,
+            days=days,
+            word=fmt.plural(days, "день", "дня", "дней"),
+        )
+    else:
+        text = ru.SUB_ENDED.format(name=name)
+    return text, None
+
+
 _HANDLERS = {
     "reminder_24h": _reminder_24h,
     "reminder_2h": _reminder_2h,
@@ -189,4 +207,6 @@ _HANDLERS = {
     "master_morning": _master_morning,
     "reactivation": _reactivation,
     "waitlist_offer": _waitlist_offer,
+    "sub_warn": _subscription_notice,
+    "sub_ended": _subscription_notice,
 }

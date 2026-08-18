@@ -12,6 +12,7 @@ from app.bot.handlers import (
     master,
     master_edit,
     master_money,
+    signup,
 )
 from app.config import settings
 from app.db.middleware import DbSessionMiddleware
@@ -60,6 +61,7 @@ async def build_dispatcher() -> Dispatcher:
     dp.callback_query.middleware(session_middleware)
 
     # Порядок важен: мастер перехватывает свои команды и состояния онбординга.
+    dp.include_router(signup.router)
     dp.include_router(master.router)
     dp.include_router(master_edit.router)
     dp.include_router(master_money.router)

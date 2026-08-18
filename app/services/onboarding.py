@@ -4,12 +4,15 @@
 который просит заполнить двадцать полей, не проходит никто.
 """
 
+from datetime import datetime
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import repo
 from app.db.models import LoyaltySettings, Master, Service, WorkingHours
 from app.domain.presets import DEFAULT_WORKING_HOURS, NICHES, timezone_for_city
 from app.domain.slugs import slugify, unique_slug
+from app.services import subscription
 
 
 async def create_master(
@@ -19,6 +22,7 @@ async def create_master(
     name: str,
     city: str,
     niche_code: str,
+    now: datetime | None = None,
 ) -> Master:
     niche = NICHES[niche_code]
 
@@ -63,6 +67,10 @@ async def create_master(
             )
 
     session.add(LoyaltySettings(master_id=master.id))
+
+    # Пробный период открывается сразу: мастер без подписки не получает
+    # ни напоминаний, ни листа ожидания, и бот выглядит сломанным.
+    await subscription.start_trial(session, master, now)
 
     await session.flush()
     return master
