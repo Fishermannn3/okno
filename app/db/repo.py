@@ -441,7 +441,9 @@ async def photo_counts(session: AsyncSession, master_id: int) -> dict[str, int]:
         .where(Photo.master_id == master_id, Photo.tg_file_id.isnot(None))
         .group_by(Photo.kind)
     )
-    return dict(rows)
+    # .all() обязателен: у Result есть .keys(), поэтому dict() принимает его
+    # за словарь и падает на попытке обратиться по ключу.
+    return dict(rows.all())
 
 
 async def clear_photos(session: AsyncSession, master_id: int, kind: str) -> int:
