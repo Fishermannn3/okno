@@ -34,6 +34,9 @@ class Master(Base, PkMixin, CreatedAtMixin):
     address: Mapped[str | None] = mapped_column(String(255))
     directions: Mapped[str | None] = mapped_column(Text)
     niche: Mapped[str | None] = mapped_column(String(32))
+    #: Рассказ о себе: какими материалами работает, какие бренды,
+    #: чем отличается. Клиент видит это на витрине.
+    about: Mapped[str | None] = mapped_column(Text)
 
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     #: Подписка действует до этой даты. Пусто — не работает вовсе.

@@ -30,13 +30,37 @@ def parse(data: str) -> tuple[str, list[str]]:
 # ---------------------------------------------------------------- клиент
 
 
-def master_menu(master_id: int, *, has_address: bool) -> InlineKeyboardMarkup:
+def master_menu(
+    master_id: int,
+    *,
+    has_address: bool,
+    has_works: bool = False,
+    has_reviews: bool = False,
+) -> InlineKeyboardMarkup:
+    """Вкладки показываем, только если мастеру есть что в них показать.
+
+    Пустая вкладка «Работы» выглядит хуже, чем её отсутствие.
+    """
     kb = InlineKeyboardBuilder()
-    kb.button(text=ru.BTN_BOOK, callback_data=f"svcs:{master_id}")
-    kb.button(text=ru.BTN_MY, callback_data=f"my:{master_id}")
+    kb.row(InlineKeyboardButton(text=ru.BTN_BOOK, callback_data=f"svcs:{master_id}"))
+    kb.row(InlineKeyboardButton(text=ru.BTN_MY, callback_data=f"my:{master_id}"))
+
+    extras = []
+    if has_works:
+        extras.append(
+            InlineKeyboardButton(text=ru.BTN_WORKS, callback_data=f"works:{master_id}")
+        )
+    if has_reviews:
+        extras.append(
+            InlineKeyboardButton(text=ru.BTN_REVIEWS, callback_data=f"revs:{master_id}")
+        )
+    if extras:
+        kb.row(*extras)
+
     if has_address:
-        kb.button(text=ru.BTN_ADDRESS, callback_data=f"addr:{master_id}")
-    kb.adjust(1)
+        kb.row(
+            InlineKeyboardButton(text=ru.BTN_ADDRESS, callback_data=f"addr:{master_id}")
+        )
     return kb.as_markup()
 
 
@@ -383,7 +407,7 @@ def hours_grid(weekday: int, selected: set[int]) -> InlineKeyboardMarkup:
     """
     kb = InlineKeyboardBuilder()
     for hour in range(parsing.GRID_FIRST_HOUR, parsing.GRID_LAST_HOUR + 1):
-        mark = "🟢" if hour in selected else "·"
+        mark = "🟢" if hour in selected else "🔴"
         kb.button(text=f"{mark} {hour:02d}", callback_data=f"hh:{weekday}:{hour}")
     kb.adjust(4)
 
@@ -395,4 +419,23 @@ def hours_grid(weekday: int, selected: set[int]) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text=ru.BTN_SAVE, callback_data=f"hsave:{weekday}"),
         InlineKeyboardButton(text=ru.BTN_BACK, callback_data="hlist"),
     )
+    return kb.as_markup()
+
+
+def showcase() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_PHOTO_PLACE, callback_data="ph:place")
+    kb.button(text=ru.BTN_PHOTO_DIRECTIONS, callback_data="ph:directions")
+    kb.button(text=ru.BTN_PHOTO_WORK, callback_data="ph:work")
+    kb.button(text=ru.BTN_ABOUT_EDIT, callback_data="ph:about")
+    kb.adjust(2)
+    return kb.as_markup()
+
+
+def photo_section(kind: str, *, has_photos: bool) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    if has_photos:
+        kb.button(text=ru.BTN_CLEAR_PHOTOS, callback_data=f"phdel:{kind}")
+    kb.button(text=ru.BTN_BACK, callback_data="showcase")
+    kb.adjust(1)
     return kb.as_markup()

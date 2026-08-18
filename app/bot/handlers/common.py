@@ -6,7 +6,7 @@ from aiogram.types import Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
-from app.bot.handlers.client import master_card
+from app.bot.handlers.client import master_card, master_menu_for
 from app.bot.handlers.master import link_for
 from app.db import repo
 from app.domain.deeplink import StartKind, parse_start_payload
@@ -68,7 +68,7 @@ async def _greet_client(message: Message, session: AsyncSession, payload) -> Non
 
     await message.answer(
         prefix + master_card(master),
-        reply_markup=kb.master_menu(master.id, has_address=bool(master.address)),
+        reply_markup=await master_menu_for(session, master),
     )
 
 

@@ -38,13 +38,18 @@ def duration(minutes: int) -> str:
 
 
 def day_label(day: date, today: date) -> str:
-    """«Сегодня», «Завтра» или «чт, 18 августа» — как в живой переписке."""
+    """«Сегодня, 18 августа» или «чт, 21 августа».
+
+    Дата стоит рядом со словом всегда: «завтра» без числа заставляет
+    клиента считать в уме, а мастера — сверяться с календарём.
+    """
+    date_part = f"{day.day} {MONTHS_GENITIVE[day.month - 1]}"
     delta = (day - today).days
     if delta == 0:
-        return "Сегодня"
+        return f"Сегодня, {date_part}"
     if delta == 1:
-        return "Завтра"
-    return f"{WEEKDAYS_SHORT[day.weekday()]}, {day.day} {MONTHS_GENITIVE[day.month - 1]}"
+        return f"Завтра, {date_part}"
+    return f"{WEEKDAYS_SHORT[day.weekday()]}, {date_part}"
 
 
 def day_full(day: date) -> str:

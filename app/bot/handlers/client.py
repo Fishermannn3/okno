@@ -36,6 +36,7 @@ log = get_logger(__name__)
 router = Router(name="client")
 
 ALTERNATIVES_SHOWN = 3
+ALBUM_LIMIT = 10
 CANCEL_WINDOW_MIN = 120
 
 
@@ -78,9 +79,21 @@ async def show_menu(call: CallbackQuery, session: AsyncSession) -> None:
         return
     await call.message.edit_text(
         master_card(master),
-        reply_markup=kb.master_menu(master.id, has_address=bool(master.address)),
+        reply_markup=await master_menu_for(session, master),
     )
     await call.answer()
+
+
+async def master_menu_for(session: AsyncSession, master: Master):
+    """Вкладки показываем, только если мастеру есть что в них показать."""
+    counts = await repo.photo_counts(session, master.id)
+    reviews, _, _ = await repo.reviews_summary(session, master.id, limit=0)
+    return kb.master_menu(
+        master.id,
+        has_address=bool(master.address),
+        has_works=counts.get("work", 0) > 0,
+        has_reviews=reviews > 0,
+    )
 
 
 def master_card(master: Master) -> str:
@@ -570,3 +583,71 @@ async def _own_booking(call: CallbackQuery, session: AsyncSession) -> Booking | 
         await call.answer(ru.ERR_EXPIRED, show_alert=True)
         return None
     return booking
+
+
+# ---------------------------------------------------------------- витрина
+
+
+@router.callback_query(F.data.startswith("works:"))
+async def show_works(call: CallbackQuery, session: AsyncSession) -> None:
+    master_id = int(call.data.split(":")[1])
+    if not await has_access(session, call.from_user.id, master_id):
+        await call.answer(ru.ERR_NO_ACCESS, show_alert=True)
+        return
+
+    master = await session.get(Master, master_id)
+    if master is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    works = await repo.photos_of(session, master_id, "work")
+    if not works:
+        await call.answer(ru.CLIENT_WORKS_EMPTY, show_alert=True)
+        return
+
+    await call.message.answer(ru.CLIENT_WORKS.format(name=master.name))
+    await _send_album(call, [p.tg_file_id for p in works])
+
+    if master.about:
+        await call.message.answer(
+            ru.CLIENT_ABOUT.format(name=master.name, about=master.about)
+        )
+    await call.answer()
+
+
+async def _send_album(call: CallbackQuery, file_ids: list[str]) -> None:
+    """Альбомом можно отправить не больше десяти фото за раз."""
+    from aiogram.types import InputMediaPhoto
+
+    for chunk_start in range(0, len(file_ids), ALBUM_LIMIT):
+        chunk = file_ids[chunk_start : chunk_start + ALBUM_LIMIT]
+        if len(chunk) == 1:
+            await call.message.answer_photo(chunk[0])
+        else:
+            await call.message.answer_media_group(
+                [InputMediaPhoto(media=file_id) for file_id in chunk]
+            )
+
+
+@router.callback_query(F.data.startswith("revs:"))
+async def show_reviews(call: CallbackQuery, session: AsyncSession) -> None:
+    master_id = int(call.data.split(":")[1])
+    if not await has_access(session, call.from_user.id, master_id):
+        await call.answer(ru.ERR_NO_ACCESS, show_alert=True)
+        return
+
+    count, average, latest = await repo.reviews_summary(session, master_id)
+    if not count:
+        await call.answer(ru.REVIEWS_EMPTY, show_alert=True)
+        return
+
+    text = ru.REVIEWS_HEAD.format(
+        stars="⭐" * round(average),
+        average=f"{average:.1f}",
+        count=f"{count} {fmt.plural(count, 'оценка', 'оценки', 'оценок')}",
+    )
+    for review in latest:
+        text += ru.REVIEWS_ROW.format(stars="⭐" * review.rating, text=review.text)
+
+    await call.message.answer(text)
+    await call.answer()

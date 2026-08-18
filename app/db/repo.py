@@ -17,6 +17,8 @@ from app.db.models import (
     Client,
     Master,
     MasterClient,
+    Photo,
+    Review,
     Service,
     TimeOff,
     WorkingHours,
@@ -392,3 +394,79 @@ async def revenue_processed(session: AsyncSession, since: datetime) -> Decimal:
         )
     )
     return Decimal(total or 0)
+
+
+# ---------------------------------------------------------------- витрина
+
+
+PHOTO_LIMITS = {"place": 5, "directions": 3, "work": 12}
+
+
+async def add_photo(
+    session: AsyncSession, *, master_id: int, kind: str, tg_file_id: str
+) -> Photo | None:
+    """Добавляет фото в витрину. None означает, что лимит исчерпан."""
+    existing = await photos_of(session, master_id, kind)
+    if len(existing) >= PHOTO_LIMITS.get(kind, 10):
+        return None
+
+    photo = Photo(
+        master_id=master_id,
+        kind=kind,
+        tg_file_id=tg_file_id,
+        sort_order=len(existing),
+        is_public=True,
+    )
+    session.add(photo)
+    await session.flush()
+    return photo
+
+
+async def photos_of(session: AsyncSession, master_id: int, kind: str) -> list[Photo]:
+    rows = await session.scalars(
+        select(Photo)
+        .where(
+            Photo.master_id == master_id,
+            Photo.kind == kind,
+            Photo.tg_file_id.isnot(None),
+        )
+        .order_by(Photo.sort_order, Photo.id)
+    )
+    return list(rows)
+
+
+async def photo_counts(session: AsyncSession, master_id: int) -> dict[str, int]:
+    rows = await session.execute(
+        select(Photo.kind, func.count(Photo.id))
+        .where(Photo.master_id == master_id, Photo.tg_file_id.isnot(None))
+        .group_by(Photo.kind)
+    )
+    return dict(rows)
+
+
+async def clear_photos(session: AsyncSession, master_id: int, kind: str) -> int:
+    result = await session.execute(
+        delete(Photo).where(Photo.master_id == master_id, Photo.kind == kind)
+    )
+    await session.flush()
+    return result.rowcount or 0
+
+
+async def reviews_summary(
+    session: AsyncSession, master_id: int, limit: int = 5
+) -> tuple[int, float, list[Review]]:
+    """Сколько оценок, средняя и последние отзывы с текстом."""
+    row = await session.execute(
+        select(func.count(Review.id), func.coalesce(func.avg(Review.rating), 0)).where(
+            Review.master_id == master_id
+        )
+    )
+    count, average = row.one()
+
+    rows = await session.scalars(
+        select(Review)
+        .where(Review.master_id == master_id, Review.text.isnot(None))
+        .order_by(Review.created_at.desc())
+        .limit(limit)
+    )
+    return int(count), float(average), list(rows)

@@ -30,9 +30,10 @@ def test_duration(minutes, expected):
     assert fmt.duration(minutes) == expected
 
 
-def test_day_label_uses_human_words_for_the_nearest_days():
-    assert fmt.day_label(TODAY, TODAY) == "Сегодня"
-    assert fmt.day_label(date(2026, 8, 19), TODAY) == "Завтра"
+def test_day_label_always_carries_the_date():
+    """«Завтра» без числа заставляет считать в уме."""
+    assert fmt.day_label(TODAY, TODAY) == "Сегодня, 18 августа"
+    assert fmt.day_label(date(2026, 8, 19), TODAY) == "Завтра, 19 августа"
     assert fmt.day_label(date(2026, 8, 21), TODAY) == "пт, 21 августа"
 
 
@@ -49,7 +50,7 @@ def test_slots_word_declines_correctly(n, expected):
 
 def test_when_shows_master_local_time():
     moment = datetime(2026, 8, 18, 12, 0, tzinfo=UTC)  # 15:00 МСК
-    assert fmt.when(moment, MSK, TODAY) == "Сегодня, 15:00"
+    assert fmt.when(moment, MSK, TODAY) == "Сегодня, 18 августа, 15:00"
 
 
 def test_epoch_minutes_round_trip():

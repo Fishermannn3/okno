@@ -27,6 +27,7 @@ MASTER_COMMANDS = [
     BotCommand(command="off", description="Выходной или отпуск"),
     BotCommand(command="clients", description="База клиентов"),
     BotCommand(command="profile", description="Профиль и адрес"),
+    BotCommand(command="showcase", description="Витрина: фото и о себе"),
     BotCommand(command="link", description="Ссылка для клиентов"),
     BotCommand(command="subscription", description="Подписка"),
     BotCommand(command="menu", description="Все команды"),

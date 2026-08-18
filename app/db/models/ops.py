@@ -120,10 +120,18 @@ class Event(Base, PkMixin, CreatedAtMixin):
 
 
 class Photo(Base, PkMixin, CreatedAtMixin):
-    """Фото работы. Хранится только с явного согласия клиента."""
+    """Фото мастера: место работы, дорога, готовые работы.
+
+    Храним идентификатор файла в Telegram, а не сам файл: Telegram отдаёт
+    его сам, отдельное хранилище не нужно. Фото клиента — только с её
+    явного согласия.
+    """
 
     __tablename__ = "photos"
-    __table_args__ = (Index("ix_photos_master_client", "master_id", "client_id"),)
+    __table_args__ = (
+        Index("ix_photos_master_client", "master_id", "client_id"),
+        Index("ix_photos_master_kind", "master_id", "kind", "sort_order"),
+    )
 
     master_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("masters.id", ondelete="CASCADE"), nullable=False
@@ -134,7 +142,13 @@ class Photo(Base, PkMixin, CreatedAtMixin):
     booking_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("bookings.id", ondelete="SET NULL")
     )
-    s3_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: Идентификатор файла в Telegram — по нему фото пересылается клиенту.
+    tg_file_id: Mapped[str | None] = mapped_column(Text)
+    #: place — место работы, directions — дорога, work — готовая работа.
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="work")
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    #: Осталось от плана хранить файлы у себя. Пока не используется.
+    s3_key: Mapped[str | None] = mapped_column(String(255))
     taken_at: Mapped[datetime | None]
     #: Разрешено ли показывать в подборке для соцсетей.
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

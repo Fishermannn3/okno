@@ -12,6 +12,7 @@ from app.bot.handlers import (
     master,
     master_edit,
     master_money,
+    showcase,
     signup,
 )
 from app.bot.security import ThrottleMiddleware
@@ -69,6 +70,7 @@ async def build_dispatcher() -> Dispatcher:
     dp.include_router(signup.router)
     dp.include_router(master.router)
     dp.include_router(master_edit.router)
+    dp.include_router(showcase.router)
     dp.include_router(master_money.router)
     dp.include_router(common.router)
     dp.include_router(automation.router)
