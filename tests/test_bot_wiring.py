@@ -116,6 +116,9 @@ async def test_every_callback_prefix_has_a_handler():
         "ask_price",
         "ask_duration",
         "toggle_service",
+        "ask_buffer",
+        "ask_cycle",
+        "ask_description",
         "ask_new_title",
         "show_hours",
         "open_hours_grid",
@@ -168,3 +171,40 @@ def test_hours_grid_covers_a_working_day():
 
     assert len(hours_shown) == parsing.GRID_LAST_HOUR - parsing.GRID_FIRST_HOUR + 1
     assert sum(1 for x in hours_shown if x.startswith("🟢")) == 3
+
+
+def test_every_referenced_text_exists():
+    """Ссылка на несуществующую строку падает только когда её увидит человек.
+
+    Тест ловит опечатки и забытые тексты на этапе прогона, а не в чате
+    с клиенткой.
+    """
+    import re
+    from pathlib import Path
+
+    from app.texts import ru
+
+    root = Path(__file__).resolve().parent.parent / "app"
+    used: set[str] = set()
+    for path in root.rglob("*.py"):
+        used.update(re.findall(r"\bru\.([A-Z][A-Z0-9_]+)", path.read_text(encoding="utf-8")))
+
+    missing = sorted(name for name in used if not hasattr(ru, name))
+    assert not missing, f"нет в app/texts/ru.py: {missing}"
+
+
+def test_no_user_facing_strings_outside_texts():
+    """Все фразы бота живут в одном файле — иначе их не найти и не поправить."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / "app"
+    cyrillic_literal = re.compile(r'^\s*(?:await\s+)?[a-z_.]*(?:answer|edit_text)\(\s*"[А-Яа-я]')
+
+    offenders = []
+    for path in root.rglob("*.py"):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if cyrillic_literal.match(line):
+                offenders.append(f"{path.name}:{number}")
+
+    assert not offenders, f"текст в коде вместо texts/ru.py: {offenders}"

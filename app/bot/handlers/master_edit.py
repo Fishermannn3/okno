@@ -36,6 +36,9 @@ router = Router(name="master_edit")
 class EditService(StatesGroup):
     price = State()
     duration = State()
+    buffer = State()
+    cycle = State()
+    description = State()
 
 
 class NewService(StatesGroup):
@@ -100,12 +103,18 @@ def _service_card(service: Service) -> str:
     cycle = (
         ru.SERVICE_CYCLE.format(days=service.cycle_days) if service.cycle_days else ""
     )
+    description = (
+        ru.SERVICE_DESCRIPTION.format(text=service.description)
+        if service.description
+        else ru.SERVICE_NO_DESCRIPTION
+    )
     return ru.SERVICE_CARD.format(
         title=service.title,
         price=fmt.money(service.price),
         duration=fmt.duration(service.duration_min),
         buffer=service.buffer_min,
         cycle=cycle,
+        description=description,
         state="" if service.is_active else ru.SERVICE_HIDDEN,
     )
 
@@ -184,6 +193,105 @@ async def save_duration(
         return
 
     service.duration_min = minutes
+    await session.flush()
+    await state.clear()
+    await message.answer(_service_card(service), reply_markup=kb.service_card(service))
+
+
+@router.callback_query(F.data.startswith("svb:"))
+async def ask_buffer(call: CallbackQuery, session: AsyncSession, state: FSMContext) -> None:
+    service = await _own_service(call, session, await _master(call, session))
+    if service is None:
+        return
+    await state.set_state(EditService.buffer)
+    await state.update_data(service_id=service.id)
+    await call.message.answer(ru.ASK_BUFFER.format(title=service.title))
+    await call.answer()
+
+
+@router.message(EditService.buffer, F.text)
+async def save_buffer(message: Message, session: AsyncSession, state: FSMContext) -> None:
+    minutes = parse_minutes(message.text) if message.text.strip() != "0" else 0
+    if minutes is None:
+        await message.answer(ru.ASK_DURATION_AGAIN)
+        return
+
+    service = await _service_from_state(message, session, state)
+    if service is None:
+        return
+    service.buffer_min = minutes
+    await _finish_edit(message, session, state, service)
+
+
+@router.callback_query(F.data.startswith("svc:"))
+async def ask_cycle(call: CallbackQuery, session: AsyncSession, state: FSMContext) -> None:
+    service = await _own_service(call, session, await _master(call, session))
+    if service is None:
+        return
+    await state.set_state(EditService.cycle)
+    await state.update_data(service_id=service.id)
+    await call.message.answer(ru.ASK_CYCLE.format(title=service.title))
+    await call.answer()
+
+
+@router.message(EditService.cycle, F.text)
+async def save_cycle(message: Message, session: AsyncSession, state: FSMContext) -> None:
+    raw = message.text.strip()
+    if not raw.isdigit() or int(raw) > 365:
+        await message.answer(ru.ASK_CYCLE_AGAIN)
+        return
+
+    service = await _service_from_state(message, session, state)
+    if service is None:
+        return
+    # Ноль означает «звать не надо» — реактивация по этой услуге выключается.
+    service.cycle_days = int(raw) or None
+    await _finish_edit(message, session, state, service)
+
+
+@router.callback_query(F.data.startswith("svt:"))
+async def ask_description(
+    call: CallbackQuery, session: AsyncSession, state: FSMContext
+) -> None:
+    service = await _own_service(call, session, await _master(call, session))
+    if service is None:
+        return
+    await state.set_state(EditService.description)
+    await state.update_data(service_id=service.id)
+    await call.message.answer(ru.ASK_DESCRIPTION.format(title=service.title))
+    await call.answer()
+
+
+@router.message(EditService.description, F.text)
+async def save_description(
+    message: Message, session: AsyncSession, state: FSMContext
+) -> None:
+    service = await _service_from_state(message, session, state)
+    if service is None:
+        return
+    raw = message.text.strip()
+    service.description = None if raw in {"-", "—"} else raw[:500]
+    await _finish_edit(message, session, state, service)
+
+
+async def _service_from_state(
+    message: Message, session: AsyncSession, state: FSMContext
+) -> Service | None:
+    """Идентификатор берём из состояния и всё равно сверяем с владельцем."""
+    data = await state.get_data()
+    master = await _master(message, session)
+    if master is None:
+        await state.clear()
+        return None
+    service = await repo.service_of_master(session, master.id, data["service_id"])
+    if service is None:
+        await state.clear()
+    return service
+
+
+async def _finish_edit(
+    message: Message, session: AsyncSession, state: FSMContext, service: Service
+) -> None:
     await session.flush()
     await state.clear()
     await message.answer(_service_card(service), reply_markup=kb.service_card(service))

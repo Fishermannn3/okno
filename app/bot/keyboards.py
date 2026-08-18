@@ -225,6 +225,13 @@ def service_card(service: Service) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text=ru.BTN_DURATION, callback_data=f"svd:{service.id}"),
     )
     kb.row(
+        InlineKeyboardButton(text=ru.BTN_BUFFER, callback_data=f"svb:{service.id}"),
+        InlineKeyboardButton(text=ru.BTN_CYCLE, callback_data=f"svc:{service.id}"),
+    )
+    kb.row(
+        InlineKeyboardButton(text=ru.BTN_DESCRIPTION, callback_data=f"svt:{service.id}")
+    )
+    kb.row(
         InlineKeyboardButton(
             text=ru.BTN_SHOW if not service.is_active else ru.BTN_HIDE,
             callback_data=f"svx:{service.id}",

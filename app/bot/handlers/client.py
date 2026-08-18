@@ -206,6 +206,8 @@ async def confirm_slot(call: CallbackQuery, session: AsyncSession) -> None:
     text = ru.CONFIRM.format(
         **_service_caption(service), when=fmt.when(slot, tz, today)
     )
+    if service.description:
+        text += ru.CONFIRM_DESCRIPTION.format(text=service.description)
     if master.address:
         text += ru.CONFIRM_ADDRESS.format(address=master.address)
 
@@ -336,6 +338,10 @@ async def _notify_master(
 @router.callback_query(F.data.startswith("my:"))
 async def my_bookings(call: CallbackQuery, session: AsyncSession) -> None:
     master_id = int(call.data.split(":")[1])
+    if not await has_access(session, call.from_user.id, master_id):
+        await call.answer(ru.ERR_NO_ACCESS, show_alert=True)
+        return
+
     master = await session.get(Master, master_id)
     client = await repo.client_by_tg(session, call.from_user.id)
     if master is None or client is None:

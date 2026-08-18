@@ -62,6 +62,9 @@ class Service(Base, PkMixin):
         BigInteger, ForeignKey("masters.id", ondelete="CASCADE"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(120), nullable=False)
+    #: Что входит, каким материалом работает, любые тонкости.
+    #: Клиент видит это на экране подтверждения.
+    description: Mapped[str | None] = mapped_column(Text)
     price: Mapped[Decimal] = mapped_column(nullable=False)
     duration_min: Mapped[int] = mapped_column(Integer, nullable=False)
     buffer_min: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

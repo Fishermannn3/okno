@@ -45,6 +45,7 @@ CONFIRM = (
     "{price}"
 )
 CONFIRM_ADDRESS = "\n\n📍 {address}"
+CONFIRM_DESCRIPTION = "\n\n{text}"
 
 BOOKED = (
     "Записала вас 💅\n\n"
@@ -66,6 +67,14 @@ MY_BOOKING_PAST_ROW = "\n{day} · {service}"
 CANCEL_ASK = "Отменить запись?\n\n<b>{service}</b>\n{when}"
 CANCELLED = "Отменила запись на {when}.\n\nПодобрать другое время?"
 CANCEL_TOO_LATE = "До записи меньше двух часов — позвоните мастеру, так будет быстрее."
+
+RESCHEDULE_PICK_DAY = "<b>{service}</b>\nСейчас: {when}\n\nНа какой день перенести?"
+RESCHEDULE_PICK_TIME = "<b>{service}</b>\n{day}\n\nСвободное время:"
+RESCHEDULE_NO_SLOTS = "Свободных окон нет. Попробуйте отменить и записаться позже."
+RESCHEDULED = "Перенесла запись 👌\n\n<b>{service}</b>\nБыло: {was}\nСтало: {now}"
+RESCHEDULED_FOR_MASTER = (
+    "🔄 Перенос\n\n<b>{client}</b>\n{service}\nБыло: {was}\nСтало: {now}"
+)
 
 # ---------------------------------------------------------------- ошибки
 
@@ -158,8 +167,10 @@ PRICES_HEAD_EDIT = "<b>Услуги и цены</b>\n\nНажмите на ус�
 SERVICE_CARD = (
     "<b>{title}</b>{state}\n\n"
     "{price} · {duration}\n"
-    "Уборка после: {buffer} мин{cycle}"
+    "Уборка после: {buffer} мин{cycle}{description}"
 )
+SERVICE_DESCRIPTION = "\n\n📝 {text}"
+SERVICE_NO_DESCRIPTION = "\n\n<i>Описание не заполнено</i>"
 SERVICE_CYCLE = "\nПовтор через {days} дней"
 SERVICE_HIDDEN = " · скрыта"
 SERVICE_HIDDEN_DONE = "Скрыла — клиенты её больше не увидят"
@@ -173,10 +184,38 @@ ASK_DURATION_AGAIN = "Не разобрала. Напишите минуты, н
 ASK_NEW_TITLE = "Как называется услуга?"
 ASK_NEW_PRICE = "Сколько стоит?"
 ASK_NEW_DURATION = "Сколько минут занимает?"
+ASK_BUFFER = (
+    "Сколько минут нужно на уборку после «{title}»?\n\n"
+    "Это время занимает расписание, но клиенту не показывается.\n"
+    "Например: 15"
+)
+ASK_CYCLE = (
+    "Через сколько дней звать клиента снова на «{title}»?\n\n"
+    "На этом строится возврат клиентов. Например: 24\n"
+    "Если звать не надо — напишите 0"
+)
+ASK_DESCRIPTION = (
+    "Что написать про «{title}»?\n\n"
+    "Что входит, каким материалом работаете, любые тонкости — "
+    "клиент увидит это перед записью.\n\n"
+    "Например: <i>Гель-лак Luxio, укрепление, база в подарок, "
+    "снятие оплачивается отдельно</i>\n\n"
+    "Убрать описание — напишите <code>-</code>"
+)
+ASK_CYCLE_AGAIN = "Не разобрала. Напишите число дней, например 24."
+CYCLE_OFF = "Звать снова не буду."
 
 # ---------------------------------------------------------------- часы
 
 HOURS_EDIT_HINT = "\n\nНажмите день, чтобы изменить."
+HOURS_GRID = (
+    "<b>{day}</b>\n\n"
+    "Отметьте часы, когда работаете. Пропуск между блоками — перерыв.\n\n"
+    "Сейчас: {current}"
+)
+HOURS_GRID_OFF = "выходной"
+HOURS_SAVED = "{day}: {hours}"
+HOURS_SAVED_OFF = "{day}: выходной"
 ASK_HOURS = (
     "{day} — как работаете?\n\n"
     "Например: <code>10-20</code>, <code>10:00-14:00, 16:00-20:00</code> "
@@ -245,6 +284,10 @@ MONEY = (
 )
 MONEY_GAP = "Разрыв до плана: {gap} — это {slots}\n"
 MONEY_ON_TARGET = "План закрывается прогнозом ✓\n"
+MONEY_UNREACHABLE = (
+    "Разрыв {gap} — за {days} оставшихся дней это не закрыть.\n"
+    "Стоит пересмотреть план: /plan\n"
+)
 MONEY_UNPAID = "\n\n⚠ Не оплачено: {amount}"
 
 STATUS_AHEAD = "с опережением"
@@ -277,6 +320,9 @@ SOURCE_TITLES = {
 BTN_ADD_SERVICE = "+ Добавить услугу"
 BTN_PRICE = "Цена"
 BTN_DURATION = "Длительность"
+BTN_BUFFER = "Уборка"
+BTN_CYCLE = "Повтор"
+BTN_DESCRIPTION = "Описание"
 BTN_HIDE = "Скрыть"
 BTN_SHOW = "Вернуть в прайс"
 BTN_NOTE = "Заметка"
