@@ -15,8 +15,10 @@ from app.db.enums import BLOCKING_STATUSES, BookingStatus
 from app.db.models import (
     Booking,
     Client,
+    DayClosure,
     Master,
     MasterClient,
+    Payment,
     Photo,
     Review,
     Service,
@@ -472,3 +474,91 @@ async def reviews_summary(
         .limit(limit)
     )
     return int(count), float(average), list(rows)
+
+
+async def admin_master_card(
+    session: AsyncSession, master_id: int, now: datetime
+) -> dict | None:
+    """Всё о мастере одним запросом — что заполнено и чем живёт.
+
+    Владельцу нужно видеть не только «зарегистрировался», но и дошёл ли
+    человек до рабочего состояния: есть ли адрес, правил ли прайс,
+    записывается ли к нему кто-нибудь.
+    """
+    master = await session.get(Master, master_id)
+    if master is None:
+        return None
+
+    week_ago = now - timedelta(days=7)
+
+    async def count(stmt) -> int:
+        return int(await session.scalar(stmt) or 0)
+
+    services = await session.scalars(
+        select(Service).where(Service.master_id == master_id).order_by(Service.sort_order)
+    )
+    services = list(services)
+
+    hours = await working_hours_map(session, master_id)
+    photos = await photo_counts(session, master_id)
+    reviews_count, reviews_avg, _ = await reviews_summary(session, master_id)
+
+    last_booking = await session.scalar(
+        select(func.max(Booking.created_at)).where(Booking.master_id == master_id)
+    )
+    last_closure = await session.scalar(
+        select(func.max(DayClosure.closed_at)).where(DayClosure.master_id == master_id)
+    )
+    revenue = await session.scalar(
+        select(func.coalesce(func.sum(Payment.amount * Payment.direction), 0)).where(
+            Payment.master_id == master_id
+        )
+    )
+
+    return {
+        "master": master,
+        "services": services,
+        "services_active": sum(1 for s in services if s.is_active),
+        "work_days": sorted(hours),
+        "photos": photos,
+        "reviews_count": reviews_count,
+        "reviews_avg": reviews_avg,
+        "clients": await count(
+            select(func.count(MasterClient.id)).where(MasterClient.master_id == master_id)
+        ),
+        "bookings_total": await count(
+            select(func.count(Booking.id)).where(Booking.master_id == master_id)
+        ),
+        "bookings_week": await count(
+            select(func.count(Booking.id)).where(
+                Booking.master_id == master_id, Booking.created_at >= week_ago
+            )
+        ),
+        "closures": await count(
+            select(func.count()).select_from(DayClosure).where(
+                DayClosure.master_id == master_id
+            )
+        ),
+        "last_booking": last_booking,
+        "last_closure": last_closure,
+        "revenue": Decimal(revenue or 0),
+    }
+
+
+async def masters_overview(session: AsyncSession, now: datetime) -> list[dict]:
+    """Список мастеров с признаком «дошёл ли до рабочего состояния»."""
+    week_ago = now - timedelta(days=7)
+    rows = await session.execute(
+        select(
+            Master,
+            func.count(Booking.id).filter(Booking.created_at >= week_ago),
+            func.count(Booking.id),
+        )
+        .outerjoin(Booking, Booking.master_id == Master.id)
+        .group_by(Master.id)
+        .order_by(Master.created_at.desc())
+    )
+    return [
+        {"master": master, "week": week or 0, "total": total or 0}
+        for master, week, total in rows.all()
+    ]

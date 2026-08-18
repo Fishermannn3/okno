@@ -439,3 +439,19 @@ def photo_section(kind: str, *, has_photos: bool) -> InlineKeyboardMarkup:
     kb.button(text=ru.BTN_BACK, callback_data="showcase")
     kb.adjust(1)
     return kb.as_markup()
+
+
+def admin_masters(rows: Sequence[dict]) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for row in rows:
+        master = row["master"]
+        kb.button(text=f"{master.name} · {master.slug}", callback_data=f"am:{master.id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def admin_master_card(master_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_BACK, callback_data="amlist")
+    kb.adjust(1)
+    return kb.as_markup()

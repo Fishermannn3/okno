@@ -6,6 +6,7 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.storage.redis import RedisStorage
 
 from app.bot.handlers import (
+    admin,
     automation,
     client,
     common,
@@ -67,6 +68,7 @@ async def build_dispatcher() -> Dispatcher:
     dp.callback_query.middleware(session_middleware)
 
     # Порядок важен: мастер перехватывает свои команды и состояния онбординга.
+    dp.include_router(admin.router)
     dp.include_router(signup.router)
     dp.include_router(master.router)
     dp.include_router(master_edit.router)

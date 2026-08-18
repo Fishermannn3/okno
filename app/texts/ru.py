@@ -499,8 +499,45 @@ SUB_EXTENDED = "Подписка продлена до {until}."
 ADMIN_GRANTED = "Мастеру {name} ({slug}) продлено до {until}."
 ADMIN_NOT_FOUND = "Мастер не найден."
 ADMIN_USAGE = "Как пользоваться: /grant &lt;slug&gt; &lt;дней&gt;"
+ADMIN_MASTER_USAGE = "Как пользоваться: /master &lt;slug&gt;"
+ADMIN_NO_MASTERS = "Мастеров пока нет."
+ADMIN_NEVER = "не было"
+ADMIN_PLAN_TRIAL = "пробный"
+ADMIN_PLAN_PAID = "оплачен"
+ADMIN_PLAN_EXPIRED = "истекла"
+
 ADMIN_LIST_HEAD = "<b>Мастера</b> · {count}\n"
-ADMIN_LIST_ROW = "\n{slug} — {name} · до {until} · записей {bookings}"
+ADMIN_LIST_ROW = (
+    "\n{mark} <b>{name}</b> · {slug}\n"
+    "      за неделю {week}, всего {total} · {plan}\n"
+)
+
+ADMIN_CARD = (
+    "{mark} <b>{name}</b> · {slug}\n"
+    "{city} · {tz} · {niche}\n\n"
+    "<b>Профиль</b>\n"
+    "Адрес: {address}\n"
+    "Телефон: {phone}\n"
+    "О материалах: {about}\n\n"
+    "<b>Настройка</b>\n"
+    "Услуг: {services_active} из {services_total}\n"
+    "{prices}\n"
+    "Рабочие дни: {days}\n"
+    "Фото: {photos}\n\n"
+    "<b>Жизнь</b>\n"
+    "Клиентов: {clients}\n"
+    "Записей: {bookings_total}, за неделю {bookings_week}\n"
+    "Дней закрыто: {closures}\n"
+    "Выручка: {revenue}\n"
+    "Отзывы: {reviews}\n\n"
+    "Последняя запись: {last_booking}\n"
+    "Последнее закрытие: {last_closure}\n"
+    "Зарегистрирован: {registered}\n"
+    "Подписка: {plan}\n\n"
+    "{link}"
+)
+
+PHOTO_KIND_NAMES = {"place": "место", "directions": "дорога", "work": "работы"}
 
 # ---------------------------------------------------------------- кнопки
 

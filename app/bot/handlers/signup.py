@@ -5,7 +5,7 @@
 внутри Telegram — устанавливать и заводить аккаунты негде и незачем.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
@@ -300,62 +300,3 @@ async def cmd_subscription(message: Message, session: AsyncSession) -> None:
     if master is None:
         return
     await message.answer(subscription_text(master))
-
-
-# ---------------------------------------------------------------- админ
-
-
-@router.message(Command("grant"))
-async def cmd_grant(message: Message, session: AsyncSession) -> None:
-    if message.from_user.id not in settings.admins:
-        return
-
-    parts = (message.text or "").split()
-    if len(parts) != 3 or not parts[2].isdigit():
-        await message.answer(ru.ADMIN_USAGE)
-        return
-
-    master = await repo.master_by_slug(session, parts[1])
-    if master is None:
-        await message.answer(ru.ADMIN_NOT_FOUND)
-        return
-
-    await subscription.extend(session, master, int(parts[2]))
-    tz = ZoneInfo(master.tz)
-    until = fmt.day_full(master.plan_until.astimezone(tz).date())
-
-    await message.answer(
-        ru.ADMIN_GRANTED.format(name=master.name, slug=master.slug, until=until)
-    )
-    await message.bot.send_message(master.tg_user_id, ru.SUB_EXTENDED.format(until=until))
-    log.info("subscription_extended", master_id=master.id, days=int(parts[2]))
-
-
-@router.message(Command("stats"))
-async def cmd_stats(message: Message, session: AsyncSession) -> None:
-    if message.from_user.id not in settings.admins:
-        return
-
-    now = datetime.now(UTC)
-    stats = await repo.platform_stats(session, now)
-    revenue = await repo.revenue_processed(session, now - timedelta(days=30))
-    await message.answer(ru.ADMIN_STATS.format(**stats, revenue=fmt.money(revenue)))
-
-
-@router.message(Command("masters"))
-async def cmd_masters(message: Message, session: AsyncSession) -> None:
-    if message.from_user.id not in settings.admins:
-        return
-
-    rows = await repo.all_masters(session)
-    text = ru.ADMIN_LIST_HEAD.format(count=len(rows))
-    for master, bookings in rows:
-        until = (
-            fmt.day_full(master.plan_until.astimezone(ZoneInfo(master.tz)).date())
-            if master.plan_until
-            else "—"
-        )
-        text += ru.ADMIN_LIST_ROW.format(
-            slug=master.slug, name=master.name, until=until, bookings=bookings
-        )
-    await message.answer(text)
