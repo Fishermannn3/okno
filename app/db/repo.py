@@ -5,7 +5,7 @@
 """
 
 import uuid
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import delete, func, select
@@ -336,3 +336,59 @@ async def masters_with_active_plan(
         select(Master).where(Master.is_active.is_(True), Master.plan_until > now)
     )
     return list(rows)
+
+
+async def platform_stats(session: AsyncSession, now: datetime) -> dict[str, int]:
+    """Сводка по всему боту — то, что владелец смотрит раз в день."""
+    week_ago = now - timedelta(days=7)
+    month_ago = now - timedelta(days=30)
+
+    async def count(stmt) -> int:
+        return int(await session.scalar(stmt) or 0)
+
+    return {
+        "masters": await count(select(func.count(Master.id))),
+        "paid": await count(
+            select(func.count(Master.id)).where(
+                Master.plan_until > now, Master.is_trial.is_(False)
+            )
+        ),
+        "trial": await count(
+            select(func.count(Master.id)).where(
+                Master.plan_until > now, Master.is_trial.is_(True)
+            )
+        ),
+        "expired": await count(
+            select(func.count(Master.id)).where(
+                (Master.plan_until <= now) | (Master.plan_until.is_(None))
+            )
+        ),
+        "clients": await count(select(func.count(Client.id))),
+        "bookings_week": await count(
+            select(func.count(Booking.id)).where(Booking.created_at >= week_ago)
+        ),
+        "bookings_total": await count(select(func.count(Booking.id))),
+        "no_shows_month": await count(
+            select(func.count(Booking.id)).where(
+                Booking.status == BookingStatus.no_show,
+                Booking.starts_at >= month_ago,
+            )
+        ),
+        "active_schedules": await count(
+            select(func.count(func.distinct(Booking.master_id))).where(
+                Booking.created_at >= week_ago
+            )
+        ),
+    }
+
+
+async def revenue_processed(session: AsyncSession, since: datetime) -> Decimal:
+    """Сколько денег прошло через бот — главный аргумент при продлении."""
+    from app.db.models import Payment
+
+    total = await session.scalar(
+        select(func.coalesce(func.sum(Payment.amount * Payment.direction), 0)).where(
+            Payment.created_at >= since
+        )
+    )
+    return Decimal(total or 0)

@@ -465,3 +465,24 @@ BTN_EDIT_PHONE = "Телефон"
 BTN_SUBSCRIPTION = "Подписка"
 
 YOUR_ID = "Ваш Telegram id: <code>{id}</code>"
+
+# ---------------------------------------------------------------- контроль
+
+ADMIN_STATS = (
+    "<b>Сводка</b>\n\n"
+    "Мастеров: {masters}\n"
+    "  оплатили {paid} · пробуют {trial} · отвалились {expired}\n\n"
+    "Клиентов: {clients}\n"
+    "Записей за неделю: {bookings_week}\n"
+    "Записей всего: {bookings_total}\n"
+    "Неявок за месяц: {no_shows_month}\n\n"
+    "Мастеров с записями за неделю: {active_schedules} из {masters}\n"
+    "Денег прошло за месяц: {revenue}"
+)
+
+ADMIN_NEW_MASTER = (
+    "🆕 Новый мастер\n\n"
+    "<b>{name}</b> · {city}\n"
+    "{niche}\n"
+    "{link}"
+)

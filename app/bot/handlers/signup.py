@@ -5,7 +5,7 @@
 внутри Telegram — устанавливать и заводить аккаунты негде и незачем.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
@@ -138,6 +138,7 @@ async def signup_niche(
     await call.answer()
 
     log.info("master_signed_up", master_id=master.id, slug=master.slug, tz=master.tz)
+    await _tell_admins(call.bot, master)
 
 
 @router.message(Signup.address, Command("skip"))
@@ -180,6 +181,21 @@ async def _finish_signup(
             until=fmt.day_full(master.plan_until.astimezone(tz).date()),
         )
     )
+
+
+async def _tell_admins(bot, master: Master) -> None:
+    """Владелец должен узнавать о регистрации сразу, а не из отчёта."""
+    text = ru.ADMIN_NEW_MASTER.format(
+        name=master.name,
+        city=master.city or "—",
+        niche=master.niche or "—",
+        link=link_for(master.slug),
+    )
+    for admin_id in settings.admins:
+        try:
+            await bot.send_message(admin_id, text)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("admin_notify_failed", admin_id=admin_id, error=str(exc))
 
 
 # ---------------------------------------------------------------- профиль
@@ -311,6 +327,17 @@ async def cmd_grant(message: Message, session: AsyncSession) -> None:
     )
     await message.bot.send_message(master.tg_user_id, ru.SUB_EXTENDED.format(until=until))
     log.info("subscription_extended", master_id=master.id, days=int(parts[2]))
+
+
+@router.message(Command("stats"))
+async def cmd_stats(message: Message, session: AsyncSession) -> None:
+    if message.from_user.id not in settings.admins:
+        return
+
+    now = datetime.now(UTC)
+    stats = await repo.platform_stats(session, now)
+    revenue = await repo.revenue_processed(session, now - timedelta(days=30))
+    await message.answer(ru.ADMIN_STATS.format(**stats, revenue=fmt.money(revenue)))
 
 
 @router.message(Command("masters"))
