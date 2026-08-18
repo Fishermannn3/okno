@@ -12,7 +12,7 @@ from contextlib import suppress
 from aiogram import Bot, Dispatcher
 from sqlalchemy import text
 
-from app.bot import commands
+from app.bot import commands, single_instance
 from app.bot.dispatcher import build_bot, build_dispatcher
 from app.config import settings
 from app.db.session import SessionFactory, dispose_engine
@@ -74,12 +74,22 @@ async def main() -> None:
 
     await check_database()
 
+    # Два процесса с одним токеном дерутся за обновления: Telegram отвечает
+    # Conflict, aiogram уходит в вечный цикл повторов, и бот выглядит живым,
+    # ничего не отвечая. Лучше честно не запуститься.
+    lock = await single_instance.acquire()
+    if lock is None:
+        log.error("another_instance_running")
+        await dispose_engine()
+        sys.exit("Бот уже запущен другим процессом. Второй экземпляр не нужен.")
+
     bot = build_bot()
     dp = await build_dispatcher()
     try:
         await run(bot, dp)
     finally:
         await bot.session.close()
+        await single_instance.release(lock)
         await dispose_engine()
 
 
