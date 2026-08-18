@@ -19,7 +19,13 @@ from app.bot import keyboards as kb
 from app.db import repo
 from app.db.models import Master, Service
 from app.domain import fmt
-from app.domain.parsing import parse_date_range, parse_hours, parse_minutes, parse_money
+from app.domain.parsing import (
+    hours_to_intervals,
+    intervals_to_hours,
+    parse_date_range,
+    parse_minutes,
+    parse_money,
+)
 from app.logging_setup import get_logger
 from app.texts import ru
 
@@ -39,7 +45,7 @@ class NewService(StatesGroup):
 
 
 class EditHours(StatesGroup):
-    value = State()
+    grid = State()
 
 
 class AddTimeOff(StatesGroup):
@@ -293,32 +299,105 @@ async def _hours_text(session: AsyncSession, master: Master) -> str:
 
 
 @router.callback_query(F.data.startswith("hd:"))
-async def ask_hours(call: CallbackQuery, state: FSMContext) -> None:
+async def open_hours_grid(
+    call: CallbackQuery, session: AsyncSession, state: FSMContext
+) -> None:
+    master = await _master(call, session)
+    if master is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
     weekday = int(call.data.split(":")[1])
-    await state.set_state(EditHours.value)
-    await state.update_data(weekday=weekday)
-    await call.message.answer(
-        ru.ASK_HOURS.format(day=fmt.WEEKDAYS_FULL[weekday].capitalize())
+    hours_map = await repo.working_hours_map(session, master.id)
+    selected = intervals_to_hours(hours_map.get(weekday, []))
+
+    await state.set_state(EditHours.grid)
+    await state.update_data(hours=sorted(selected))
+    await call.message.edit_text(
+        _grid_text(weekday, selected), reply_markup=kb.hours_grid(weekday, selected)
     )
     await call.answer()
 
 
-@router.message(EditHours.value, F.text)
-async def save_hours(message: Message, session: AsyncSession, state: FSMContext) -> None:
-    intervals = parse_hours(message.text)
-    if intervals is None:
-        await message.answer(ru.ASK_HOURS_AGAIN)
-        return
+def _grid_text(weekday: int, selected: set[int]) -> str:
+    intervals = hours_to_intervals(selected)
+    current = (
+        ", ".join(f"{s.strftime('%H:%M')}–{e.strftime('%H:%M')}" for s, e in intervals)
+        if intervals
+        else ru.HOURS_GRID_OFF
+    )
+    return ru.HOURS_GRID.format(
+        day=fmt.WEEKDAYS_FULL[weekday].capitalize(), current=current
+    )
+
+
+@router.callback_query(EditHours.grid, F.data.startswith("hh:"))
+async def toggle_hour(call: CallbackQuery, state: FSMContext) -> None:
+    _, weekday, hour = call.data.split(":")
+    weekday, hour = int(weekday), int(hour)
 
     data = await state.get_data()
-    master = await _master(message, session)
-    await repo.replace_working_hours(session, master.id, data["weekday"], intervals)
+    selected = set(data.get("hours", []))
+    selected.symmetric_difference_update({hour})
+    await state.update_data(hours=sorted(selected))
+
+    await call.message.edit_text(
+        _grid_text(weekday, selected), reply_markup=kb.hours_grid(weekday, selected)
+    )
+    await call.answer()
+
+
+@router.callback_query(EditHours.grid, F.data.startswith("hall:"))
+async def select_whole_day(call: CallbackQuery, state: FSMContext) -> None:
+    weekday = int(call.data.split(":")[1])
+    selected = set(range(10, 20))
+    await state.update_data(hours=sorted(selected))
+    await call.message.edit_text(
+        _grid_text(weekday, selected), reply_markup=kb.hours_grid(weekday, selected)
+    )
+    await call.answer()
+
+
+@router.callback_query(EditHours.grid, F.data.startswith("hoff:"))
+async def select_day_off(call: CallbackQuery, state: FSMContext) -> None:
+    weekday = int(call.data.split(":")[1])
+    await state.update_data(hours=[])
+    await call.message.edit_text(
+        _grid_text(weekday, set()), reply_markup=kb.hours_grid(weekday, set())
+    )
+    await call.answer()
+
+
+@router.callback_query(EditHours.grid, F.data.startswith("hsave:"))
+async def save_hours_grid(
+    call: CallbackQuery, session: AsyncSession, state: FSMContext
+) -> None:
+    master = await _master(call, session)
+    if master is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    weekday = int(call.data.split(":")[1])
+    data = await state.get_data()
+    selected = set(data.get("hours", []))
+    intervals = hours_to_intervals(selected)
+
+    await repo.replace_working_hours(session, master.id, weekday, intervals)
     await state.clear()
 
-    await message.answer(
+    day = fmt.WEEKDAYS_FULL[weekday].capitalize()
+    if intervals:
+        joined = ", ".join(
+            f"{s.strftime('%H:%M')}–{e.strftime('%H:%M')}" for s, e in intervals
+        )
+        await call.answer(ru.HOURS_SAVED.format(day=day, hours=joined))
+    else:
+        await call.answer(ru.HOURS_SAVED_OFF.format(day=day))
+
+    await call.message.edit_text(
         await _hours_text(session, master), reply_markup=kb.hours_admin()
     )
-    log.info("hours_changed", master_id=master.id, weekday=data["weekday"])
+    log.info("hours_changed", master_id=master.id, weekday=weekday, blocks=len(intervals))
 
 
 # ---------------------------------------------------------------- выходные

@@ -10,9 +10,9 @@ import sys
 from contextlib import suppress
 
 from aiogram import Bot, Dispatcher
-from aiogram.types import BotCommand
 from sqlalchemy import text
 
+from app.bot import commands
 from app.bot.dispatcher import build_bot, build_dispatcher
 from app.config import settings
 from app.db.session import SessionFactory, dispose_engine
@@ -22,21 +22,6 @@ from app.workers.loop import run_forever
 
 log = get_logger(__name__)
 
-COMMANDS = [
-    BotCommand(command="start", description="Начать"),
-    BotCommand(command="menu", description="Кабинет мастера"),
-    BotCommand(command="today", description="Записи на сегодня"),
-    BotCommand(command="tomorrow", description="Записи на завтра"),
-    BotCommand(command="prices", description="Услуги и цены"),
-    BotCommand(command="hours", description="Часы работы"),
-    BotCommand(command="off", description="Выходной или отпуск"),
-    BotCommand(command="clients", description="База клиентов"),
-    BotCommand(command="close", description="Закрыть день"),
-    BotCommand(command="money", description="Деньги и план"),
-    BotCommand(command="profile", description="Профиль и адрес"),
-    BotCommand(command="link", description="Ссылка для клиентов"),
-    BotCommand(command="subscription", description="Подписка"),
-]
 
 
 async def check_database() -> None:
@@ -51,10 +36,20 @@ async def check_database() -> None:
         sys.exit(f"База недоступна ({name}). Проверьте DATABASE_URL в .env")
 
 
+async def _refresh_master_menus(bot: Bot) -> None:
+    """Мастера видят свой набор команд, все остальные — только /start."""
+    from app.db import repo
+
+    async with SessionFactory() as session:
+        for master, _ in await repo.all_masters(session):
+            await commands.apply_for_master(bot, master.tg_user_id)
+
+
 async def run(bot: Bot, dp: Dispatcher) -> None:
     # Вебхук и опрос взаимоисключающи: Telegram ответит 409, если не снять.
     await bot.delete_webhook(drop_pending_updates=True)
-    await bot.set_my_commands(COMMANDS)
+    await commands.apply_default(bot)
+    await _refresh_master_menus(bot)
 
     me = await bot.get_me()
     log.info("polling_started", bot=me.username, id=me.id)

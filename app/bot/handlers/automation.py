@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.security import has_access
 from app.db import repo
 from app.db.enums import BookingSource, WaitlistStatus
 from app.db.models import Booking, Client, Master, Review, Service, WaitlistEntry
@@ -148,6 +149,9 @@ async def join_waitlist(call: CallbackQuery, session: AsyncSession) -> None:
     master = await session.get(Master, service.master_id)
     if master is None:
         await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+    if not await has_access(session, call.from_user.id, master.id):
+        await call.answer(ru.ERR_NO_ACCESS, show_alert=True)
         return
 
     client = await repo.upsert_client(

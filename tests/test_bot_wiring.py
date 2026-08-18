@@ -66,6 +66,7 @@ def test_every_callback_fits_the_telegram_limit():
         kb.services_admin([service()]),
         kb.service_card(service()),
         kb.hours_admin(),
+        kb.hours_grid(0, {10, 11, 15}),
         kb.client_card(999_999_999),
         kb.day_closing([booking()], {booking().id.hex}, {1: "Мария"}, MSK),
         kb.payment_method(),
@@ -117,7 +118,9 @@ async def test_every_callback_prefix_has_a_handler():
         "toggle_service",
         "ask_new_title",
         "show_hours",
-        "ask_hours",
+        "open_hours_grid",
+        "toggle_hour",
+        "save_hours_grid",
         "show_clients",
         "show_client",
         "ask_note",
@@ -139,3 +142,29 @@ def test_time_buttons_show_master_local_clock():
     slot = datetime(2026, 8, 18, 12, tzinfo=UTC)  # 15:00 МСК
     labels = [b.text for row in kb.times(12, [slot], MSK).inline_keyboard for b in row]
     assert "15:00" in labels
+
+
+def test_client_menu_does_not_leak_master_commands():
+    """Клиентка, открывшая бот по ссылке, не должна видеть /money и /clients."""
+    from app.bot import commands
+
+    client_names = {c.command for c in commands.CLIENT_COMMANDS}
+    master_names = {c.command for c in commands.MASTER_COMMANDS}
+
+    assert client_names == {"start"}
+    assert not (client_names & master_names)
+    assert {"money", "clients", "close", "prices"} <= master_names
+
+
+def test_hours_grid_covers_a_working_day():
+    import re
+
+    from app.domain import parsing
+
+    markup = kb.hours_grid(0, {10, 11, 12})
+    labels = [b.text for row in markup.inline_keyboard for b in row]
+    hour_button = re.compile(r"^\S \d{2}$")
+    hours_shown = [x for x in labels if hour_button.match(x)]
+
+    assert len(hours_shown) == parsing.GRID_LAST_HOUR - parsing.GRID_FIRST_HOUR + 1
+    assert sum(1 for x in hours_shown if x.startswith("🟢")) == 3

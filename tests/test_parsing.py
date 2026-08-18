@@ -96,3 +96,65 @@ def test_dash_belongs_to_the_range_not_to_the_date():
     start, end = parse_date_range("20.08-25.08", TODAY)
     assert (start.year, end.year) == (2026, 2026)
     assert (start.day, end.day) == (20, 25)
+
+
+# ---------------------------------------------------------------- сетка часов
+
+
+def test_consecutive_hours_become_one_interval():
+    from app.domain.parsing import hours_to_intervals
+
+    assert hours_to_intervals({10, 11, 12}) == [(time(10), time(13))]
+
+
+def test_gap_splits_the_day_in_two():
+    """Мастер отмечает, когда работает; дырка между блоками — обед."""
+    from app.domain.parsing import hours_to_intervals
+
+    assert hours_to_intervals({10, 11, 12, 14, 15}) == [
+        (time(10), time(13)),
+        (time(14), time(16)),
+    ]
+
+
+def test_single_hour_block():
+    from app.domain.parsing import hours_to_intervals
+
+    assert hours_to_intervals({15}) == [(time(15), time(16))]
+
+
+def test_no_hours_means_day_off():
+    from app.domain.parsing import hours_to_intervals
+
+    assert hours_to_intervals(set()) == []
+
+
+def test_scattered_hours_make_several_blocks():
+    from app.domain.parsing import hours_to_intervals
+
+    assert hours_to_intervals({10, 12, 14}) == [
+        (time(10), time(11)),
+        (time(12), time(13)),
+        (time(14), time(15)),
+    ]
+
+
+def test_late_hour_does_not_roll_past_midnight():
+    from app.domain.parsing import hours_to_intervals
+
+    start, end = hours_to_intervals({23})[0]
+    assert start == time(23)
+    assert end > start
+
+
+def test_round_trip_through_hours_and_back():
+    from app.domain.parsing import hours_to_intervals, intervals_to_hours
+
+    original = {10, 11, 12, 15, 16}
+    assert intervals_to_hours(hours_to_intervals(original)) == original
+
+
+def test_typed_hours_convert_to_the_same_grid():
+    from app.domain.parsing import intervals_to_hours
+
+    assert intervals_to_hours(parse_hours("10-13, 15-17")) == {10, 11, 12, 15, 16}

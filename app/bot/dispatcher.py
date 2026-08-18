@@ -14,6 +14,7 @@ from app.bot.handlers import (
     master_money,
     signup,
 )
+from app.bot.security import ThrottleMiddleware
 from app.config import settings
 from app.db.middleware import DbSessionMiddleware
 from app.logging_setup import get_logger
@@ -55,6 +56,10 @@ async def build_dispatcher() -> Dispatcher:
         return _dispatcher
 
     dp = Dispatcher(storage=await build_storage())
+
+    throttle = ThrottleMiddleware()
+    dp.message.middleware(throttle)
+    dp.callback_query.middleware(throttle)
 
     session_middleware = DbSessionMiddleware()
     dp.message.middleware(session_middleware)

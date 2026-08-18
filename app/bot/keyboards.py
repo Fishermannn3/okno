@@ -15,7 +15,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from app.db.models import Booking, Service
-from app.domain import fmt
+from app.domain import fmt, parsing
 from app.texts import ru
 
 TIMES_PER_ROW = 4
@@ -365,4 +365,27 @@ def profile() -> InlineKeyboardMarkup:
     kb.button(text=ru.BTN_EDIT_PHONE, callback_data="pf:phone")
     kb.button(text=ru.BTN_SUBSCRIPTION, callback_data="pf:sub")
     kb.adjust(2)
+    return kb.as_markup()
+
+
+def hours_grid(weekday: int, selected: set[int]) -> InlineKeyboardMarkup:
+    """Сетка часов: мастер отмечает, когда работает.
+
+    Подряд отмеченные часы склеятся в один интервал, пропуск между ними —
+    это обед. Так расписание задаётся пальцем, а не текстом.
+    """
+    kb = InlineKeyboardBuilder()
+    for hour in range(parsing.GRID_FIRST_HOUR, parsing.GRID_LAST_HOUR + 1):
+        mark = "🟢" if hour in selected else "·"
+        kb.button(text=f"{mark} {hour:02d}", callback_data=f"hh:{weekday}:{hour}")
+    kb.adjust(4)
+
+    kb.row(
+        InlineKeyboardButton(text=ru.BTN_WHOLE_DAY, callback_data=f"hall:{weekday}"),
+        InlineKeyboardButton(text=ru.BTN_DAY_OFF, callback_data=f"hoff:{weekday}"),
+    )
+    kb.row(
+        InlineKeyboardButton(text=ru.BTN_SAVE, callback_data=f"hsave:{weekday}"),
+        InlineKeyboardButton(text=ru.BTN_BACK, callback_data="hlist"),
+    )
     return kb.as_markup()

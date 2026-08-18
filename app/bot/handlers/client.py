@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.handlers.automation import offer_freed_slot
+from app.bot.security import has_access
 from app.db import repo
 from app.db.enums import BookingSource
 from app.db.models import Booking, Master, Service
@@ -39,13 +40,17 @@ CANCEL_WINDOW_MIN = 120
 
 
 async def _master_and_service(
-    session: AsyncSession, service_id: int
+    session: AsyncSession, service_id: int, tg_user_id: int
 ) -> tuple[Master, Service] | None:
+    """Идентификаторы услуг последовательные, поэтому доступ проверяем всегда:
+    иначе перебором можно вытащить чужой прайс и адрес."""
     service = await session.get(Service, service_id)
     if service is None:
         return None
     master = await session.get(Master, service.master_id)
     if master is None or not master.is_active:
+        return None
+    if not await has_access(session, tg_user_id, master.id):
         return None
     return master, service
 
@@ -68,6 +73,9 @@ async def show_menu(call: CallbackQuery, session: AsyncSession) -> None:
     if master is None:
         await call.answer(ru.MASTER_NOT_FOUND, show_alert=True)
         return
+    if not await has_access(session, call.from_user.id, master_id):
+        await call.answer(ru.ERR_NO_ACCESS, show_alert=True)
+        return
     await call.message.edit_text(
         master_card(master),
         reply_markup=kb.master_menu(master.id, has_address=bool(master.address)),
@@ -84,9 +92,14 @@ def master_card(master: Master) -> str:
 
 @router.callback_query(F.data.startswith("addr:"))
 async def show_address(call: CallbackQuery, session: AsyncSession) -> None:
-    master = await session.get(Master, int(call.data.split(":")[1]))
+    master_id = int(call.data.split(":")[1])
+    master = await session.get(Master, master_id)
     if master is None or not master.address:
         await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+    # Адрес мастера, работающего на дому, — это адрес её квартиры.
+    if not await has_access(session, call.from_user.id, master_id):
+        await call.answer(ru.ERR_NO_ACCESS, show_alert=True)
         return
     text = master.address + (f"\n{master.directions}" if master.directions else "")
     await call.answer(text, show_alert=True)
@@ -98,6 +111,9 @@ async def show_address(call: CallbackQuery, session: AsyncSession) -> None:
 @router.callback_query(F.data.startswith("svcs:"))
 async def choose_service(call: CallbackQuery, session: AsyncSession) -> None:
     master_id = int(call.data.split(":")[1])
+    if not await has_access(session, call.from_user.id, master_id):
+        await call.answer(ru.ERR_NO_ACCESS, show_alert=True)
+        return
     services = await repo.active_services(session, master_id)
     if not services:
         await call.answer(ru.NO_SERVICES, show_alert=True)
@@ -113,7 +129,7 @@ async def choose_service(call: CallbackQuery, session: AsyncSession) -> None:
 
 @router.callback_query(F.data.startswith("day:"))
 async def choose_day(call: CallbackQuery, session: AsyncSession) -> None:
-    found = await _master_and_service(session, int(call.data.split(":")[1]))
+    found = await _master_and_service(session, int(call.data.split(":")[1]), call.from_user.id)
     if found is None:
         await call.answer(ru.ERR_EXPIRED, show_alert=True)
         return
@@ -146,7 +162,7 @@ async def choose_day(call: CallbackQuery, session: AsyncSession) -> None:
 @router.callback_query(F.data.startswith("time:"))
 async def choose_time(call: CallbackQuery, session: AsyncSession) -> None:
     _, service_id, epoch_day = call.data.split(":")
-    found = await _master_and_service(session, int(service_id))
+    found = await _master_and_service(session, int(service_id), call.from_user.id)
     if found is None:
         await call.answer(ru.ERR_EXPIRED, show_alert=True)
         return
@@ -177,7 +193,7 @@ async def choose_time(call: CallbackQuery, session: AsyncSession) -> None:
 @router.callback_query(F.data.startswith("pick:"))
 async def confirm_slot(call: CallbackQuery, session: AsyncSession) -> None:
     _, service_id, epoch_min = call.data.split(":")
-    found = await _master_and_service(session, int(service_id))
+    found = await _master_and_service(session, int(service_id), call.from_user.id)
     if found is None:
         await call.answer(ru.ERR_EXPIRED, show_alert=True)
         return
@@ -205,7 +221,7 @@ async def make_booking(
     call: CallbackQuery, session: AsyncSession, bot: Bot
 ) -> None:
     _, service_id, epoch_min = call.data.split(":")
-    found = await _master_and_service(session, int(service_id))
+    found = await _master_and_service(session, int(service_id), call.from_user.id)
     if found is None:
         await call.answer(ru.ERR_EXPIRED, show_alert=True)
         return

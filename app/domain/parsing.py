@@ -134,3 +134,47 @@ def parse_minutes(text: str) -> int | None:
         total = int(digits.group())
         return total if 0 < total <= 720 else None
     return None
+
+
+#: Сетка, которую мастер видит кнопками. Раньше семи и позже одиннадцати
+#: вечера почти никто не работает, а лишние кнопки только мешают.
+GRID_FIRST_HOUR = 7
+GRID_LAST_HOUR = 22
+
+
+def hours_to_intervals(hours: set[int]) -> list[tuple[time, time]]:
+    """Отмеченные часы → рабочие интервалы.
+
+    Подряд идущие часы склеиваются: {10,11,12,14,15} даёт 10:00–13:00 и
+    14:00–16:00. Мастер отмечает «когда работаю», а не «когда перерыв».
+    """
+    if not hours:
+        return []
+
+    intervals: list[tuple[time, time]] = []
+    ordered = sorted(hours)
+    start = previous = ordered[0]
+
+    for hour in ordered[1:]:
+        if hour == previous + 1:
+            previous = hour
+            continue
+        intervals.append((time(start), _end_of(previous)))
+        start = previous = hour
+
+    intervals.append((time(start), _end_of(previous)))
+    return intervals
+
+
+def _end_of(hour: int) -> time:
+    """Час 22 заканчивается в 23:00; полночь как 24:00 записать нельзя."""
+    return time(23, 59) if hour >= 23 else time(hour + 1)
+
+
+def intervals_to_hours(intervals: list[tuple[time, time]]) -> set[int]:
+    """Обратный разбор — чтобы показать текущее расписание отмеченным."""
+    hours: set[int] = set()
+    for start, end in intervals:
+        last = end.hour if end.minute == 0 else end.hour + 1
+        hours.update(range(start.hour, max(last, start.hour + 1)))
+    return hours

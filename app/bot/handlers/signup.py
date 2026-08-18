@@ -15,6 +15,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bot import commands
 from app.bot import keyboards as kb
 from app.config import settings
 from app.db import repo
@@ -138,6 +139,7 @@ async def signup_niche(
     await call.answer()
 
     log.info("master_signed_up", master_id=master.id, slug=master.slug, tz=master.tz)
+    await commands.apply_for_master(call.bot, master.tg_user_id)
     await _tell_admins(call.bot, master)
 
 
