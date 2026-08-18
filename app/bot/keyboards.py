@@ -203,3 +203,94 @@ def price_line(service: Service) -> str:
         price=fmt.money(Decimal(service.price)),
         duration=fmt.duration(service.duration_min),
     )
+
+
+def services_admin(items: Sequence[Service]) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for service in items:
+        mark = "" if service.is_active else "· скрыта"
+        kb.button(
+            text=f"{service.title} — {fmt.money(service.price)} {mark}".strip(),
+            callback_data=f"sv:{service.id}",
+        )
+    kb.button(text=ru.BTN_ADD_SERVICE, callback_data="svnew")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def service_card(service: Service) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(text=ru.BTN_PRICE, callback_data=f"svp:{service.id}"),
+        InlineKeyboardButton(text=ru.BTN_DURATION, callback_data=f"svd:{service.id}"),
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text=ru.BTN_SHOW if not service.is_active else ru.BTN_HIDE,
+            callback_data=f"svx:{service.id}",
+        )
+    )
+    kb.row(InlineKeyboardButton(text=ru.BTN_BACK, callback_data="svlist"))
+    return kb.as_markup()
+
+
+def hours_admin() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for weekday in range(7):
+        kb.button(
+            text=fmt.WEEKDAYS_SHORT[weekday].upper(), callback_data=f"hd:{weekday}"
+        )
+    kb.adjust(7)
+    return kb.as_markup()
+
+
+def clients_list(rows: Sequence[tuple[object, object]]) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for link, client in rows:
+        visits = getattr(link, "visits_count", 0)
+        kb.button(
+            text=f"{client.name} · {visits}",
+            callback_data=f"cl:{client.id}",
+        )
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def client_card(client_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_NOTE, callback_data=f"cln:{client_id}")
+    kb.button(text=ru.BTN_BACK, callback_data="cllist")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def day_closing(
+    bookings: Sequence[Booking], attended: set[str], names: dict[int, str], tz: ZoneInfo
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for booking in bookings:
+        mark = "☑" if booking.id.hex in attended else "☐"
+        kb.button(
+            text=f"{mark} {fmt.clock(booking.starts_at, tz)} {names.get(booking.client_id, '')}",
+            callback_data=f"cls:{booking.id.hex}",
+        )
+    kb.button(text=ru.BTN_SAVE, callback_data="clsave")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def payment_method() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_ALL_TRANSFER, callback_data="pay:transfer")
+    kb.button(text=ru.BTN_ALL_CASH, callback_data="pay:cash")
+    kb.button(text=ru.BTN_NOT_PAID, callback_data="pay:none")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def money_screen() -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_SOURCES, callback_data="msrc")
+    kb.button(text=ru.BTN_SET_PLAN, callback_data="mplan")
+    kb.adjust(1)
+    return kb.as_markup()

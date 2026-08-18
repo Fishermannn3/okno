@@ -103,6 +103,8 @@ class DayClosure(Base):
     """Итог рабочего дня. Пишется вечерним закрытием — 4 нажатия мастера."""
 
     __tablename__ = "day_closures"
+    #: cash_diff вычисляет база — забираем сразу, см. Booking.
+    __mapper_args__ = {"eager_defaults": True}
 
     master_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("masters.id", ondelete="CASCADE"), primary_key=True

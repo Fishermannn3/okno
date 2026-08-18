@@ -35,6 +35,9 @@ class Booking(Base, CreatedAtMixin):
     """
 
     __tablename__ = "bookings"
+    #: total_due считает база. Без eager_defaults обращение к нему после
+    #: вставки уходит в ленивую подгрузку и падает в асинхронном режиме.
+    __mapper_args__ = {"eager_defaults": True}
     __table_args__ = (
         CheckConstraint("ends_at > starts_at", name="interval_positive"),
         CheckConstraint(

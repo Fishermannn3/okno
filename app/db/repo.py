@@ -6,8 +6,9 @@
 
 import uuid
 from datetime import date, datetime, time
+from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.enums import BLOCKING_STATUSES, BookingStatus
@@ -218,3 +219,95 @@ async def link_of_ref_code(
             MasterClient.master_id == master_id, MasterClient.ref_code == ref_code
         )
     )
+
+
+# ---------------------------------------------------------------- прайс и часы
+
+
+async def all_services(session: AsyncSession, master_id: int) -> list[Service]:
+    """Включая скрытые — мастеру нужно видеть всё, что у неё есть."""
+    rows = await session.scalars(
+        select(Service)
+        .where(Service.master_id == master_id)
+        .order_by(Service.is_active.desc(), Service.sort_order, Service.id)
+    )
+    return list(rows)
+
+
+async def replace_working_hours(
+    session: AsyncSession, master_id: int, weekday: int, intervals: list[tuple[time, time]]
+) -> None:
+    """Полная замена дня: пустой список означает выходной."""
+    await session.execute(
+        delete(WorkingHours).where(
+            WorkingHours.master_id == master_id, WorkingHours.weekday == weekday
+        )
+    )
+    for start_time, end_time in intervals:
+        session.add(
+            WorkingHours(
+                master_id=master_id,
+                weekday=weekday,
+                start_time=start_time,
+                end_time=end_time,
+            )
+        )
+    await session.flush()
+
+
+async def add_time_off(
+    session: AsyncSession, master_id: int, starts_at: datetime, ends_at: datetime, reason: str
+) -> TimeOff:
+    entry = TimeOff(
+        master_id=master_id, starts_at=starts_at, ends_at=ends_at, reason=reason
+    )
+    session.add(entry)
+    await session.flush()
+    return entry
+
+
+async def upcoming_time_off(
+    session: AsyncSession, master_id: int, since: datetime, limit: int = 10
+) -> list[TimeOff]:
+    rows = await session.scalars(
+        select(TimeOff)
+        .where(TimeOff.master_id == master_id, TimeOff.ends_at >= since)
+        .order_by(TimeOff.starts_at)
+        .limit(limit)
+    )
+    return list(rows)
+
+
+# ---------------------------------------------------------------- клиенты мастера
+
+
+async def master_clients(
+    session: AsyncSession, master_id: int, limit: int = 30
+) -> list[tuple[MasterClient, Client]]:
+    rows = await session.execute(
+        select(MasterClient, Client)
+        .join(Client, Client.id == MasterClient.client_id)
+        .where(MasterClient.master_id == master_id)
+        .order_by(MasterClient.last_visit_at.desc().nullslast(), MasterClient.id.desc())
+        .limit(limit)
+    )
+    return [(link, client) for link, client in rows]
+
+
+async def client_stats(
+    session: AsyncSession, master_id: int, client_id: int
+) -> tuple[int, Decimal, datetime | None]:
+    """Визиты, суммарная выручка и дата последнего визита."""
+    row = await session.execute(
+        select(
+            func.count(Booking.id),
+            func.coalesce(func.sum(Booking.total_due), 0),
+            func.max(Booking.starts_at),
+        ).where(
+            Booking.master_id == master_id,
+            Booking.client_id == client_id,
+            Booking.status == BookingStatus.completed,
+        )
+    )
+    visits, revenue, last = row.one()
+    return visits, Decimal(revenue), last

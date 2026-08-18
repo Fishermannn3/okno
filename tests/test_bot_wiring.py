@@ -63,6 +63,13 @@ def test_every_callback_fits_the_telegram_limit():
         kb.pick_another(999_999_999),
         kb.alternatives(12, [slot], MSK, 999_999_999),
         kb.niches([("nails", "Ногти")]),
+        kb.services_admin([service()]),
+        kb.service_card(service()),
+        kb.hours_admin(),
+        kb.client_card(999_999_999),
+        kb.day_closing([booking()], {booking().id.hex}, {1: "Мария"}, MSK),
+        kb.payment_method(),
+        kb.money_screen(),
     ]
     for markup in markups:
         for data in all_callback_data(markup):
@@ -99,6 +106,21 @@ async def test_every_callback_prefix_has_a_handler():
         "reschedule_pick_time",
         "do_reschedule",
         "onboard_niche",
+        "show_service",
+        "ask_price",
+        "ask_duration",
+        "toggle_service",
+        "ask_new_title",
+        "show_hours",
+        "ask_hours",
+        "show_clients",
+        "show_client",
+        "ask_note",
+        "toggle_attendance",
+        "ask_payment",
+        "finish_closing",
+        "show_sources",
+        "ask_plan",
     }
     assert expected <= registered
 

@@ -182,35 +182,4 @@ async def _client_name(session: AsyncSession, client_id: int) -> str:
     return client.name if client else "—"
 
 
-@router.message(Command("prices"))
-async def cmd_prices(message: Message, session: AsyncSession) -> None:
-    master = await repo.master_by_tg(session, message.from_user.id)
-    if master is None:
-        return
-    services = await repo.active_services(session, master.id)
-    text = ru.PRICES_HEAD + "".join(kb.price_line(s) for s in services) + ru.PRICES_HINT
-    await message.answer(text)
-
-
-@router.message(Command("hours"))
-async def cmd_hours(message: Message, session: AsyncSession) -> None:
-    master = await repo.master_by_tg(session, message.from_user.id)
-    if master is None:
-        return
-
-    hours = await repo.working_hours_map(session, master.id)
-    text = ru.HOURS_HEAD
-    for weekday in range(7):
-        label = fmt.WEEKDAYS_FULL[weekday].capitalize()
-        intervals = hours.get(weekday)
-        if intervals:
-            joined = ", ".join(
-                f"{start.strftime('%H:%M')}–{end.strftime('%H:%M')}" for start, end in intervals
-            )
-            text += ru.HOURS_ROW.format(day=label, hours=joined)
-        else:
-            text += ru.HOURS_OFF.format(day=label)
-    await message.answer(text + ru.HOURS_HINT)
-
-
 __all__ = ["MasterSetup", "link_for", "router"]
