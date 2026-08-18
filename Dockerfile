@@ -1,4 +1,6 @@
-FROM python:3.12-slim
+# Зеркало вместо Docker Hub — оттуда 403 из России.
+ARG PYTHON_IMAGE=mirror.gcr.io/library/python:3.12-slim
+FROM ${PYTHON_IMAGE}
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

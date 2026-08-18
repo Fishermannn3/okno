@@ -6,7 +6,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-DSN = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL", "")
+from app.config import settings
+
+#: Отдельная тестовая база, если задана; иначе рабочая из .env.
+DSN = os.getenv("TEST_DATABASE_URL") or settings.database_url
 
 
 @pytest_asyncio.fixture

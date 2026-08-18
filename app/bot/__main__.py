@@ -16,6 +16,7 @@ from app.bot.dispatcher import build_bot, build_dispatcher
 from app.config import settings
 from app.db.session import SessionFactory, dispose_engine
 from app.logging_setup import get_logger, setup_logging
+from app.runtime import configure_event_loop
 
 log = get_logger(__name__)
 
@@ -72,6 +73,7 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
+    configure_event_loop()
     try:
         asyncio.run(main())
     except KeyboardInterrupt:

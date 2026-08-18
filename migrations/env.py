@@ -8,6 +8,9 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.config import settings
 from app.db.models import Base  # импорт всех моделей — метаданные должны быть полными
+from app.runtime import configure_event_loop
+
+configure_event_loop()
 
 config = context.config
 if config.config_file_name is not None:

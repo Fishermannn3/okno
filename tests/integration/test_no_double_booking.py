@@ -14,7 +14,10 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-DSN = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL", "")
+from app.config import settings
+
+#: Отдельная тестовая база, если задана; иначе рабочая из .env.
+DSN = os.getenv("TEST_DATABASE_URL") or settings.database_url
 TZ = UTC
 
 

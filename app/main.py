@@ -10,8 +10,11 @@ from app.bot.dispatcher import build_bot, build_dispatcher
 from app.config import settings
 from app.db.session import SessionFactory, dispose_engine
 from app.logging_setup import get_logger, setup_logging
+from app.runtime import configure_event_loop
 
 log = get_logger(__name__)
+
+configure_event_loop()
 
 
 @asynccontextmanager
