@@ -42,45 +42,50 @@ Telegram-бот записи, удержания клиентов и учёта 
 
 ## Быстрый старт
 
-### С Docker (рекомендуется)
+Нужен только PostgreSQL. Всё остальное — один процесс.
 
 ```bash
-cp .env.example .env      # вписать BOT_TOKEN и WEBHOOK_SECRET
-docker compose up -d db redis
-docker compose up api
+docker compose up -d db
 ```
 
-Миграции накатываются автоматически при старте `api`. Проверка:
-
 ```bash
-curl http://localhost:8000/healthz
-```
-
-### Без Docker
-
-Нужен установленный PostgreSQL 16 и Redis. Затем:
-
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -e ".[dev]"
-copy .env.example .env
 alembic upgrade head
-uvicorn app.main:app --reload
 ```
 
-### Вебхук
+```bash
+python -m app.bot
+```
 
-Локально Telegram не достучится до `localhost`. Варианты: прокинуть туннель
-(`cloudflared`, `ngrok`) и указать его адрес в `WEBHOOK_BASE_URL`, либо
-разрабатывать без вебхука — при пустом `WEBHOOK_BASE_URL` приложение поднимается,
-просто не подписывается на обновления.
+В Windows последний шаг можно заменить двойным щелчком по `run.cmd`.
+
+Бот работает **опросом**: сам спрашивает Telegram про новые сообщения.
+Публичный адрес, домен, сертификат и туннель для разработки не нужны —
+вебхук вернётся при выкатке на сервер, обработчики от этого не меняются.
+
+### Где взять базу
+
+Любой из вариантов, порядок — от простого к сложному:
+
+| Вариант | Что делать |
+|---|---|
+| Docker | `docker compose up -d db` |
+| Облако | Neon, Supabase, Timeweb — вставить строку в `DATABASE_URL` |
+| Локально | Установщик PostgreSQL 16 для Windows |
+
+Redis не нужен до пятого этапа: без него состояния диалога живут в памяти,
+теряется только незаконченный онбординг мастера при перезапуске.
+
+### Развёртывание на сервере
+
+Там включается вебхук и FastAPI — заполните `WEBHOOK_BASE_URL` и `DOMAIN`,
+дальше `docker compose --profile prod up -d`.
 
 ---
 
 ## Команды
 
 ```bash
+python -m app.bot               # запустить бота
 pytest -q                       # тесты
 ruff check .                    # линтер
 ruff check . --fix              # автопочинка
