@@ -1,11 +1,13 @@
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.fsm.storage.base import BaseStorage
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.fsm.storage.redis import RedisStorage
 
-from app.bot.handlers import start
+from app.bot.handlers import client, common, master
 from app.config import settings
+from app.db.middleware import DbSessionMiddleware
 from app.logging_setup import get_logger
 
 log = get_logger(__name__)
@@ -18,16 +20,42 @@ def build_bot() -> Bot:
     )
 
 
-def build_storage():
-    """Redis для состояний диалогов; память — только чтобы поднять локально без Redis."""
+async def build_storage() -> BaseStorage:
+    """Redis для состояний диалога; память — запасной вариант для разработки.
+
+    Проверяем связь сразу: RedisStorage подключается лениво, и без пинга
+    падение всплыло бы посреди онбординга мастера.
+    """
     try:
-        return RedisStorage.from_url(settings.redis_url)
-    except Exception as exc:  # noqa: BLE001 — падать из-за FSM-хранилища не хотим
-        log.warning("redis_storage_unavailable", error=str(exc))
+        storage = RedisStorage.from_url(settings.redis_url)
+        await storage.redis.ping()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("redis_unavailable", error=type(exc).__name__, fallback="memory")
         return MemoryStorage()
+    log.info("fsm_storage", kind="redis")
+    return storage
 
 
-def build_dispatcher() -> Dispatcher:
-    dp = Dispatcher(storage=build_storage())
-    dp.include_router(start.router)
+#: Роутеры aiogram — модульные синглтоны: второй Dispatcher их уже не примет.
+#: Диспетчер в процессе всё равно один, поэтому собираем его ровно раз.
+_dispatcher: Dispatcher | None = None
+
+
+async def build_dispatcher() -> Dispatcher:
+    global _dispatcher
+    if _dispatcher is not None:
+        return _dispatcher
+
+    dp = Dispatcher(storage=await build_storage())
+
+    session_middleware = DbSessionMiddleware()
+    dp.message.middleware(session_middleware)
+    dp.callback_query.middleware(session_middleware)
+
+    # Порядок важен: мастер перехватывает свои команды и состояния онбординга.
+    dp.include_router(master.router)
+    dp.include_router(common.router)
+    dp.include_router(client.router)
+
+    _dispatcher = dp
     return dp

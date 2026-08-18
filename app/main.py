@@ -22,7 +22,7 @@ async def lifespan(app: FastAPI):
 
     if settings.bot_configured:
         app.state.bot = build_bot()
-        app.state.dp = build_dispatcher()
+        app.state.dp = await build_dispatcher()
         if settings.webhook_url:
             await app.state.bot.set_webhook(
                 settings.webhook_url,

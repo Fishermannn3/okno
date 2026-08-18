@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     webhook_secret: str = Field(default="")
     webhook_base_url: str = Field(default="")
     webhook_path: str = Field(default="/tg/webhook")
+    #: Пустой код закрывает регистрацию мастеров совсем.
+    master_invite_code: str = Field(default="")
 
     # Инфраструктура
     database_url: str = Field(default="postgresql+psycopg://okno:okno@localhost:5432/okno")

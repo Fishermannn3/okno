@@ -1,0 +1,166 @@
+"""Клавиатуры и разбор callback_data.
+
+В callback_data всего 64 байта, поэтому время едет числом — минутами от эпохи.
+Идентификатор услуги несёт в себе и мастера, так что состояние диалога
+клиенту не нужно вовсе: любая кнопка работает сама по себе, даже спустя сутки.
+"""
+
+import uuid
+from collections.abc import Sequence
+from datetime import date, datetime
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+from app.db.models import Booking, Service
+from app.domain import fmt
+from app.texts import ru
+
+TIMES_PER_ROW = 4
+DAYS_SHOWN = 8
+
+
+def parse(data: str) -> tuple[str, list[str]]:
+    head, _, tail = data.partition(":")
+    return head, tail.split(":") if tail else []
+
+
+# ---------------------------------------------------------------- клиент
+
+
+def master_menu(master_id: int, *, has_address: bool) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_BOOK, callback_data=f"svcs:{master_id}")
+    kb.button(text=ru.BTN_MY, callback_data=f"my:{master_id}")
+    if has_address:
+        kb.button(text=ru.BTN_ADDRESS, callback_data=f"addr:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def services(items: Sequence[Service], master_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for service in items:
+        kb.button(
+            text=f"{service.title} · {fmt.money(service.price)}",
+            callback_data=f"day:{service.id}",
+        )
+    kb.button(text=ru.BTN_BACK, callback_data=f"menu:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def days(
+    service_id: int,
+    master_id: int,
+    available: Sequence[tuple[date, int]],
+    today: date,
+    *,
+    limit: int = DAYS_SHOWN,
+) -> InlineKeyboardMarkup:
+    """Кнопка на день с числом свободных окон — видно, где просторно."""
+    kb = InlineKeyboardBuilder()
+    for day, count in available[:limit]:
+        kb.button(
+            text=f"{fmt.day_label(day, today)} · {fmt.slots_word(count)}",
+            callback_data=f"time:{service_id}:{fmt.epoch_day(day)}",
+        )
+    kb.button(text=ru.BTN_BACK, callback_data=f"svcs:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def times(
+    service_id: int, slots: Sequence[datetime], tz: ZoneInfo
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for slot in slots:
+        kb.button(
+            text=fmt.clock(slot, tz),
+            callback_data=f"pick:{service_id}:{fmt.epoch_minutes(slot)}",
+        )
+    kb.adjust(TIMES_PER_ROW)
+    kb.row(InlineKeyboardButton(text=ru.BTN_BACK, callback_data=f"day:{service_id}"))
+    return kb.as_markup()
+
+
+def confirm(service_id: int, slot: datetime) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(
+        text=ru.BTN_CONFIRM,
+        callback_data=f"book:{service_id}:{fmt.epoch_minutes(slot)}",
+    )
+    kb.button(text=ru.BTN_BACK, callback_data=f"time:{service_id}:{fmt.epoch_day(slot.date())}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def after_booking(master_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_MY, callback_data=f"my:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def my_bookings(items: Sequence[Booking], master_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for booking in items:
+        kb.button(
+            text=f"{ru.BTN_CANCEL} · {booking.starts_at.strftime('%d.%m %H:%M')}",
+            callback_data=f"cx:{booking.id.hex}",
+        )
+    kb.button(text=ru.BTN_BOOK, callback_data=f"svcs:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def cancel_confirm(booking_id: uuid.UUID, master_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_CANCEL_YES, callback_data=f"cxy:{booking_id.hex}")
+    kb.button(text=ru.BTN_KEEP, callback_data=f"my:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def pick_another(master_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_PICK_ANOTHER, callback_data=f"svcs:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def alternatives(
+    service_id: int, slots: Sequence[datetime], tz: ZoneInfo, master_id: int
+) -> InlineKeyboardMarkup:
+    """Три ближайших окна сразу после проигранной гонки за слот."""
+    kb = InlineKeyboardBuilder()
+    today = datetime.now(tz).date()
+    for slot in slots:
+        kb.button(
+            text=fmt.when(slot, tz, today),
+            callback_data=f"pick:{service_id}:{fmt.epoch_minutes(slot)}",
+        )
+    kb.button(text=ru.BTN_BACK, callback_data=f"svcs:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+# ---------------------------------------------------------------- мастер
+
+
+def niches(items: Sequence[tuple[str, str]]) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for code, title in items:
+        kb.button(text=title, callback_data=f"niche:{code}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def price_line(service: Service) -> str:
+    return ru.PRICES_ROW.format(
+        title=service.title,
+        price=fmt.money(Decimal(service.price)),
+        duration=fmt.duration(service.duration_min),
+    )
