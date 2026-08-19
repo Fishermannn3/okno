@@ -33,9 +33,42 @@ services:
       timeout: 3s
       retries: 10
 
+  # Бот опросом. Ради него всё и затевалось: Docker Desktop стартует
+  # вместе с Windows, поднимает контейнер и сам перезапускает его при
+  # падении. Ни планировщика задач, ни скриптов, ни ожидания Docker —
+  # именно на них бот и спотыкался.
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-okno}:${POSTGRES_PASSWORD:-okno}@db:5432/${POSTGRES_DB:-okno}
+      REDIS_URL: redis://redis:6379/0
+      # Опрос, а не вебхук: публичный адрес для этого не нужен.
+      WEBHOOK_BASE_URL: ""
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Миграции накатываются при старте: схема и код всегда едут вместе.
+    command: >
+      sh -c "alembic upgrade head && python -m app.bot"
+    # Проверка здоровья из образа стучится в веб-порт, которого у бота нет.
+    # Вечно красный статус, который ничего не значит, хуже его отсутствия.
+    healthcheck:
+      disable: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Вебхук и мини-приложение — только на сервере с доменом.
   api:
     build: .
     restart: unless-stopped
+    profiles: ["prod"]
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-okno}:${POSTGRES_PASSWORD:-okno}@db:5432/${POSTGRES_DB:-okno}
