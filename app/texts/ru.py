@@ -114,6 +114,7 @@ MASTER_MENU = (
     "/add — записать клиента самой\n"
     "/today — записи на сегодня\n"
     "/tomorrow — записи на завтра\n"
+    "/all — все записи\n"
     "/prices — услуги и цены\n"
     "/hours — часы работы\n"
     "/link — ссылка для клиентов"
@@ -123,7 +124,7 @@ MASTER_LINK = "<b>Ваша ссылка для клиентов</b>\n{link}"
 
 DAY_EMPTY = "{day}: записей нет."
 DAY_HEAD = "<b>{day}</b>\n"
-DAY_ROW = "\n{time}  {client}  ·  {service}  ·  {price}"
+DAY_ROW = "\n{time}–{until}  {client}  ·  {service}  ·  {price}"
 DAY_TOTAL = "\n\nИтого: {total} · {count}"
 
 PRICES_HEAD = "<b>Услуги и цены</b>\n"
@@ -764,3 +765,12 @@ REMIND_OFFLINE = (
     "Телефон: {phone}\n\n"
     "Её нет в Telegram, бот написать ей не может."
 )
+
+# ---------------------------------------------------------------- все записи
+
+ALL_HEAD = "<b>Все записи</b>\n"
+ALL_DAY = "\n\n<b>{day}</b>"
+ALL_ROW = "\n{time}–{until}  {client}  ·  {service}  ·  {price}"
+ALL_TOTAL = "\n\nВсего: {count} на {total}"
+ALL_MORE = "\n\nПоказаны ближайшие {shown} из {total}."
+ALL_EMPTY = "Впереди записей нет.\n\nПришлите клиенткам ссылку: /link"

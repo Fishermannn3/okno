@@ -241,6 +241,40 @@ async def past_bookings_of_client(
     return list(rows)
 
 
+async def upcoming_bookings(
+    session: AsyncSession, master_id: int, since: datetime, limit: int = 40
+) -> list[Booking]:
+    """Все будущие записи подряд, от ближайшей.
+
+    Предел стоит не ради базы, а ради Telegram: и длина сообщения, и число
+    кнопок под ним конечны. Лучше показать ближайшие и честно сказать, что
+    остальные не поместились, чем оборвать сообщение на середине.
+    """
+    rows = await session.scalars(
+        select(Booking)
+        .where(
+            Booking.master_id == master_id,
+            Booking.status.in_(BLOCKING_STATUSES),
+            Booking.ends_at > since,
+        )
+        .order_by(Booking.starts_at)
+        .limit(limit)
+    )
+    return list(rows)
+
+
+async def count_upcoming(
+    session: AsyncSession, master_id: int, since: datetime
+) -> int:
+    return await session.scalar(
+        select(func.count(Booking.id)).where(
+            Booking.master_id == master_id,
+            Booking.status.in_(BLOCKING_STATUSES),
+            Booking.ends_at > since,
+        )
+    )
+
+
 async def bookings_of_day(
     session: AsyncSession, master_id: int, business_date: date
 ) -> list[Booking]:

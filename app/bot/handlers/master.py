@@ -164,9 +164,17 @@ async def _show_day(message: Message, session: AsyncSession, *, offset_days: int
         service = await session.get(Service, booking.service_id)
         name = await _client_name(session, booking.client_id)
         names[booking.client_id] = name
+        client = await session.get(Client, booking.client_id)
         text += ru.DAY_ROW.format(
             time=fmt.clock(booking.starts_at, tz),
-            client=name,
+            until=fmt.clock(
+                booking.starts_at + timedelta(minutes=booking.duration_min), tz
+            ),
+            client=(
+                fmt.mention(client.name, client.tg_user_id, client.username)
+                if client
+                else name
+            ),
             service=service.title if service else "—",
             price=fmt.money(booking.total_due),
         )
@@ -179,6 +187,63 @@ async def _show_day(message: Message, session: AsyncSession, *, offset_days: int
     # Каждая запись — кнопка: без этого мастеру некуда нажать, чтобы
     # изменить время, попросить перенести или отменить.
     await message.answer(text, reply_markup=kb.day_bookings(bookings, tz, names))
+
+
+@router.message(Command("all"))
+async def cmd_all(message: Message, session: AsyncSession) -> None:
+    """Все будущие записи подряд, разбитые по дням."""
+    master = await repo.master_by_tg(session, message.from_user.id)
+    if master is None:
+        return
+
+    now = datetime.now(UTC)
+    tz = ZoneInfo(master.tz)
+    today = now.astimezone(tz).date()
+
+    bookings = await repo.upcoming_bookings(session, master.id, now)
+    if not bookings:
+        await message.answer(ru.ALL_EMPTY)
+        return
+
+    text = ru.ALL_HEAD
+    total = Decimal(0)
+    names: dict[int, str] = {}
+    day = None
+    for booking in bookings:
+        if booking.business_date != day:
+            day = booking.business_date
+            text += ru.ALL_DAY.format(day=fmt.day_label(day, today))
+
+        service = await session.get(Service, booking.service_id)
+        client = await session.get(Client, booking.client_id)
+        names[booking.client_id] = client.name if client else "—"
+        text += ru.ALL_ROW.format(
+            time=fmt.clock(booking.starts_at, tz),
+            until=fmt.clock(
+                booking.starts_at + timedelta(minutes=booking.duration_min), tz
+            ),
+            client=(
+                fmt.mention(client.name, client.tg_user_id, client.username)
+                if client
+                else "—"
+            ),
+            service=service.title if service else "—",
+            price=fmt.money(booking.total_due),
+        )
+        total += Decimal(booking.total_due)
+
+    text += ru.ALL_TOTAL.format(
+        count=f"{len(bookings)} {fmt.plural(len(bookings), 'запись', 'записи', 'записей')}",
+        total=fmt.money(total),
+    )
+
+    counted = await repo.count_upcoming(session, master.id, now)
+    if counted > len(bookings):
+        text += ru.ALL_MORE.format(shown=len(bookings), total=counted)
+
+    await message.answer(
+        text, reply_markup=kb.all_bookings(bookings, tz, names, today)
+    )
 
 
 async def _client_name(session: AsyncSession, client_id: int) -> str:

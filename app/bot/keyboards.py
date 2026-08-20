@@ -531,6 +531,9 @@ def client_reschedule(booking_id: uuid.UUID) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
+#: Кнопок под списком: длинный столбец листать неудобно.
+BOOKINGS_TAPPABLE = 25
+
 def add_clients(rows: Sequence[tuple[object, object]]) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for _link, client in rows:
@@ -569,4 +572,20 @@ def add_times(slots: Sequence[datetime], tz: ZoneInfo) -> InlineKeyboardMarkup:
             text=fmt.clock(slot, tz), callback_data=f"abt:{fmt.epoch_minutes(slot)}"
         )
     kb.adjust(TIMES_PER_ROW)
+    return kb.as_markup()
+
+
+def all_bookings(bookings, tz, names: dict, today: date) -> InlineKeyboardMarkup:
+    """То же, что кнопки дня, но с датой: список идёт через несколько дней."""
+    kb = InlineKeyboardBuilder()
+    for booking in bookings[:BOOKINGS_TAPPABLE]:
+        local = booking.starts_at.astimezone(tz)
+        when = fmt.clock(booking.starts_at, tz) if local.date() == today else (
+            f"{local.day:02d}.{local.month:02d} {fmt.clock(booking.starts_at, tz)}"
+        )
+        kb.button(
+            text=f"{when} · {names.get(booking.client_id, '—')}",
+            callback_data=f"bk:{booking.id.hex}",
+        )
+    kb.adjust(1)
     return kb.as_markup()
