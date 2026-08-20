@@ -13,13 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import repo
 from app.db.enums import BLOCKING_STATUSES, BookingStatus
-from app.db.models import Booking, Client, Master, MasterClient, Service
+from app.db.models import Booking, Client, Master, MasterClient, Outbox, Service
 from app.domain import fmt
 from app.logging_setup import get_logger
 from app.services import outbox
 
 log = get_logger(__name__)
 
+#: Виды напоминаний по записи. Ключ в очереди — «rem:<id>:<вид>».
+REMINDER_KINDS = ("reminder_24h", "reminder_2h", "reminder_offline")
 REMIND_24H = timedelta(hours=24)
 REMIND_2H = timedelta(hours=2)
 #: Опоздавшее напоминание не шлём: «завтра в 15:00» в день визита выглядит глупо.
@@ -51,6 +53,26 @@ async def plan_all(session: AsyncSession, now: datetime | None = None) -> dict[s
 # ---------------------------------------------------------------- напоминания
 
 
+async def _clients_of(session: AsyncSession, bookings: list[Booking]) -> dict:
+    """Все клиенты разом: по одному запросу на запись — это цикл в цикле."""
+    ids = {b.client_id for b in bookings}
+    rows = await session.scalars(select(Client).where(Client.id.in_(ids)))
+    return {c.id: c for c in rows}
+
+
+async def _already_planned(session: AsyncSession, bookings: list[Booking]) -> set[str]:
+    """Ключи напоминаний, которые уже стоят в очереди.
+
+    Спрашиваем точными ключами, а не поиском по началу строки: по уникальному
+    индексу это попадание, по LIKE — перебор всей очереди.
+    """
+    keys = [f"rem:{b.id.hex}:{kind}" for b in bookings for kind in REMINDER_KINDS]
+    rows = await session.scalars(
+        select(Outbox.dedup_key).where(Outbox.dedup_key.in_(keys))
+    )
+    return set(rows)
+
+
 async def plan_reminders(session: AsyncSession, now: datetime) -> int:
     """Ставит напоминания за сутки и за два часа для всех будущих записей.
 
@@ -59,22 +81,33 @@ async def plan_reminders(session: AsyncSession, now: datetime) -> int:
     что напоминание зависит от того, поймал ли его цикл в нужную минуту.
     """
     horizon = now + PLAN_HORIZON
-    rows = await session.scalars(
-        select(Booking).where(
-            Booking.status.in_(BLOCKING_STATUSES),
-            Booking.starts_at > now,
-            Booking.starts_at <= horizon,
+    bookings = list(
+        await session.scalars(
+            select(Booking).where(
+                Booking.status.in_(BLOCKING_STATUSES),
+                Booking.starts_at > now,
+                Booking.starts_at <= horizon,
+            )
         )
     )
+    if not bookings:
+        return 0
 
     paid = {m.id: m for m in await _active_masters(session, now)}
+    clients = await _clients_of(session, bookings)
+
+    # Цикл заходит сюда каждые полминуты, а напоминания у большинства записей
+    # давно стоят. Без этой проверки каждый заход пытался бы вставить их
+    # заново: точка сохранения, вставка, откат — три обращения на пустом
+    # месте. Уникальный ключ в базе всё равно остаётся последним арбитром.
+    done = await _already_planned(session, bookings)
 
     planned = 0
-    for booking in rows:
+    for booking in bookings:
         master = paid.get(booking.master_id)
         if master is None:
             continue
-        client = await session.get(Client, booking.client_id)
+        client = clients.get(booking.client_id)
         if client is None:
             continue
 
@@ -83,12 +116,13 @@ async def plan_reminders(session: AsyncSession, now: datetime) -> int:
         # напомнил, и теряет клиента. Пишем ей, чтобы позвонила сама.
         if client.tg_user_id is None or client.is_bot_blocked:
             when = booking.starts_at - REMIND_24H
-            if now - LATE_TOLERANCE <= when <= booking.starts_at:
+            key = f"rem:{booking.id.hex}:reminder_offline"
+            if key not in done and now - LATE_TOLERANCE <= when <= booking.starts_at:
                 created = await outbox.enqueue(
                     session,
                     chat_id=master.tg_user_id,
                     kind="reminder_offline",
-                    dedup_key=f"rem:{booking.id.hex}:reminder_offline",
+                    dedup_key=key,
                     scheduled_at=max(when, now),
                     payload={"booking_id": str(booking.id)},
                     master_id=booking.master_id,
@@ -99,13 +133,16 @@ async def plan_reminders(session: AsyncSession, now: datetime) -> int:
 
         for kind, offset in (("reminder_24h", REMIND_24H), ("reminder_2h", REMIND_2H)):
             when = booking.starts_at - offset
+            key = f"rem:{booking.id.hex}:{kind}"
+            if key in done:
+                continue
             if when < now - LATE_TOLERANCE or when > booking.starts_at:
                 continue
             created = await outbox.enqueue(
                 session,
                 chat_id=client.tg_user_id,
                 kind=kind,
-                dedup_key=f"rem:{booking.id.hex}:{kind}",
+                dedup_key=key,
                 scheduled_at=max(when, now),
                 payload={"booking_id": str(booking.id)},
                 master_id=booking.master_id,
@@ -125,24 +162,41 @@ async def cancel_reminders(session: AsyncSession, booking_id) -> int:
 
 async def plan_reviews(session: AsyncSession, now: datetime) -> int:
     """Просьба оценить визит уходит через два часа после его конца."""
-    rows = await session.scalars(
-        select(Booking).where(
-            Booking.status == BookingStatus.completed,
-            Booking.ends_at <= now - REVIEW_DELAY,
-            Booking.ends_at >= now - timedelta(days=2),
+    bookings = list(
+        await session.scalars(
+            select(Booking).where(
+                Booking.status == BookingStatus.completed,
+                Booking.ends_at <= now - REVIEW_DELAY,
+                Booking.ends_at >= now - timedelta(days=2),
+            )
+        )
+    )
+    if not bookings:
+        return 0
+
+    clients = await _clients_of(session, bookings)
+    # Два дня записей крутятся здесь каждые полминуты, и просьба у каждой уже
+    # отправлена. Спрашиваем разом, что стоит, вместо попытки вставить заново.
+    keys = [f"review:{b.id.hex}" for b in bookings]
+    done = set(
+        await session.scalars(
+            select(Outbox.dedup_key).where(Outbox.dedup_key.in_(keys))
         )
     )
 
     planned = 0
-    for booking in rows:
-        client = await session.get(Client, booking.client_id)
+    for booking in bookings:
+        key = f"review:{booking.id.hex}"
+        if key in done:
+            continue
+        client = clients.get(booking.client_id)
         if client is None or client.tg_user_id is None or client.is_bot_blocked:
             continue
         created = await outbox.enqueue(
             session,
             chat_id=client.tg_user_id,
             kind="review_ask",
-            dedup_key=f"review:{booking.id.hex}",
+            dedup_key=key,
             scheduled_at=now,
             payload={"booking_id": str(booking.id)},
             master_id=booking.master_id,

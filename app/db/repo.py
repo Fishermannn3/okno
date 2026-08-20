@@ -241,6 +241,26 @@ async def past_bookings_of_client(
     return list(rows)
 
 
+async def bookings_with_details(
+    session: AsyncSession, bookings: list[Booking]
+) -> tuple[dict, dict]:
+    """Услуги и клиенты для готового списка записей — двумя запросами.
+
+    Иначе получается цикл в цикле: строка списка тянет свой session.get, и
+    день из десяти записей стоит два десятка обращений к базе.
+    """
+    if not bookings:
+        return {}, {}
+
+    services = await session.scalars(
+        select(Service).where(Service.id.in_({b.service_id for b in bookings}))
+    )
+    clients = await session.scalars(
+        select(Client).where(Client.id.in_({b.client_id for b in bookings}))
+    )
+    return {s.id: s for s in services}, {c.id: c for c in clients}
+
+
 async def upcoming_bookings(
     session: AsyncSession, master_id: int, since: datetime, limit: int = 40
 ) -> list[Booking]:

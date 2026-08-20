@@ -500,6 +500,7 @@ def day_bookings(bookings, tz, names: dict) -> InlineKeyboardMarkup:
             text=f"{fmt.clock(booking.starts_at, tz)} · {names.get(booking.client_id, '—')}",
             callback_data=f"bk:{booking.id.hex}",
         )
+    kb.button(text=ru.BTN_ADD_BOOKING, callback_data="abadd")
     kb.adjust(1)
     return kb.as_markup()
 
@@ -587,5 +588,6 @@ def all_bookings(bookings, tz, names: dict, today: date) -> InlineKeyboardMarkup
             text=f"{when} · {names.get(booking.client_id, '—')}",
             callback_data=f"bk:{booking.id.hex}",
         )
+    kb.button(text=ru.BTN_ADD_BOOKING, callback_data="abadd")
     kb.adjust(1)
     return kb.as_markup()

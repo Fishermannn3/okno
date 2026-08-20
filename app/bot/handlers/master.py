@@ -18,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.config import settings
 from app.db import repo
-from app.db.models import Client, Service
 from app.domain import fmt
 from app.domain.deeplink import master_link
 from app.domain.presets import NICHES
@@ -157,14 +156,16 @@ async def _show_day(message: Message, session: AsyncSession, *, offset_days: int
         await message.answer(ru.DAY_EMPTY.format(day=label))
         return
 
+    services, clients = await repo.bookings_with_details(session, bookings)
+
     text = ru.DAY_HEAD.format(day=label)
     total = Decimal(0)
     names: dict[int, str] = {}
     for booking in bookings:
-        service = await session.get(Service, booking.service_id)
-        name = await _client_name(session, booking.client_id)
+        service = services.get(booking.service_id)
+        client = clients.get(booking.client_id)
+        name = client.name if client else "—"
         names[booking.client_id] = name
-        client = await session.get(Client, booking.client_id)
         text += ru.DAY_ROW.format(
             time=fmt.clock(booking.starts_at, tz),
             until=fmt.clock(
@@ -205,6 +206,8 @@ async def cmd_all(message: Message, session: AsyncSession) -> None:
         await message.answer(ru.ALL_EMPTY)
         return
 
+    services, clients = await repo.bookings_with_details(session, bookings)
+
     text = ru.ALL_HEAD
     total = Decimal(0)
     names: dict[int, str] = {}
@@ -214,8 +217,8 @@ async def cmd_all(message: Message, session: AsyncSession) -> None:
             day = booking.business_date
             text += ru.ALL_DAY.format(day=fmt.day_label(day, today))
 
-        service = await session.get(Service, booking.service_id)
-        client = await session.get(Client, booking.client_id)
+        service = services.get(booking.service_id)
+        client = clients.get(booking.client_id)
         names[booking.client_id] = client.name if client else "—"
         text += ru.ALL_ROW.format(
             time=fmt.clock(booking.starts_at, tz),
@@ -244,11 +247,6 @@ async def cmd_all(message: Message, session: AsyncSession) -> None:
     await message.answer(
         text, reply_markup=kb.all_bookings(bookings, tz, names, today)
     )
-
-
-async def _client_name(session: AsyncSession, client_id: int) -> str:
-    client = await session.get(Client, client_id)
-    return client.name if client else "—"
 
 
 __all__ = ["MasterSetup", "link_for", "router"]

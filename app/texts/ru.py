@@ -17,7 +17,6 @@ MASTER_NOT_FOUND = "Такого мастера не нашлось. Возмо�
 
 MASTER_CARD = "<b>{name}</b>\n{niche}"
 MASTER_ADDRESS = "\n\n📍 {address}"
-MASTER_DIRECTIONS = "\n{directions}"
 
 REFERRAL_WELCOME = (
     "Вас пригласила подруга ❤️\n"
@@ -66,7 +65,6 @@ MY_BOOKING_PAST_ROW = "\n{day} · {service}"
 
 CANCEL_ASK = "Отменить запись?\n\n<b>{service}</b>\n{when}"
 CANCELLED = "Отменила запись на {when}.\n\nПодобрать другое время?"
-CANCEL_TOO_LATE = "До записи меньше двух часов — позвоните мастеру, так будет быстрее."
 
 RESCHEDULE_PICK_DAY = "<b>{service}</b>\nСейчас: {when}\n\nНа какой день перенести?"
 RESCHEDULE_PICK_TIME = "<b>{service}</b>\n{day}\n\nСвободное время:"
@@ -129,12 +127,10 @@ DAY_TOTAL = "\n\nИтого: {total} · {count}"
 
 PRICES_HEAD = "<b>Услуги и цены</b>\n"
 PRICES_ROW = "\n{title} — {price} · {duration}"
-PRICES_HINT = "\n\nПравка прайса появится на следующем этапе."
 
 HOURS_HEAD = "<b>Часы работы</b>\n"
 HOURS_ROW = "\n{day} — {hours}"
 HOURS_OFF = "\n{day} — выходной"
-HOURS_HINT = "\n\nПравка часов появится на следующем этапе."
 
 NEW_BOOKING_FOR_MASTER = (
     "🔔 Новая запись\n\n"
@@ -159,7 +155,6 @@ BTN_CANCEL_YES = "Да, отменить"
 BTN_KEEP = "Оставить"
 BTN_PICK_ANOTHER = "Выбрать другое время"
 BTN_RESCHEDULE = "Перенести"
-BTN_MORE_DAYS = "Показать больше дней"
 
 PING = "Работаю."
 
@@ -205,7 +200,6 @@ ASK_DESCRIPTION = (
     "Убрать описание — напишите <code>-</code>"
 )
 ASK_CYCLE_AGAIN = "Не разобрала. Напишите число дней, например 24."
-CYCLE_OFF = "Звать снова не буду."
 
 # ---------------------------------------------------------------- часы
 
@@ -218,14 +212,6 @@ HOURS_GRID = (
 HOURS_GRID_OFF = "выходной"
 HOURS_SAVED = "{day}: {hours}"
 HOURS_SAVED_OFF = "{day}: выходной"
-ASK_HOURS = (
-    "{day} — как работаете?\n\n"
-    "Например: <code>10-20</code>, <code>10:00-14:00, 16:00-20:00</code> "
-    "или <code>выходной</code>"
-)
-ASK_HOURS_AGAIN = (
-    "Не разобрала. Напишите как <code>10-20</code> или <code>выходной</code>."
-)
 
 TIME_OFF_HEAD = "<b>Выходные и отпуск</b>\n"
 TIME_OFF_ROW = "\n{period}"
@@ -644,11 +630,6 @@ ABOUT_SAVED = "Сохранила."
 CLIENT_WORKS_EMPTY = "Мастер ещё не добавила фото работ."
 CLIENT_WORKS = "<b>Работы мастера {name}</b>"
 CLIENT_ABOUT = "<b>{name}</b>\n\n{about}"
-CLIENT_ABOUT_EMPTY = "Мастер пока не рассказала о себе."
-CLIENT_PLACE = "<b>Место работы</b>"
-CLIENT_DIRECTIONS_HEAD = "📍 {address}"
-CLIENT_DIRECTIONS_TEXT = "\n\n{directions}"
-CLIENT_DIRECTIONS_NONE = "Мастер не указала адрес. Напишите ей."
 
 REVIEWS_EMPTY = "Отзывов пока нет. Ваш может стать первым."
 REVIEWS_HEAD = "<b>Отзывы</b>\n\n{stars} {average} · {count}\n"

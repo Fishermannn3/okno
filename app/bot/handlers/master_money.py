@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.db import repo
 from app.db.enums import PaymentMethod
-from app.db.models import Client, Master
+from app.db.models import Master
 from app.domain import fmt
 from app.domain.parsing import parse_money
 from app.logging_setup import get_logger
@@ -51,12 +51,16 @@ async def _master(event, session: AsyncSession) -> Master | None:
 
 
 async def _client_names(session: AsyncSession, bookings) -> dict[int, str]:
-    names: dict[int, str] = {}
-    for booking in bookings:
-        if booking.client_id not in names:
-            client = await session.get(Client, booking.client_id)
-            names[booking.client_id] = client.name if client else "—"
-    return names
+    """Имена одним запросом: закрытие дня перебирает все записи подряд."""
+    _services, clients = await repo.bookings_with_details(session, list(bookings))
+    return {
+        booking.client_id: (
+            clients[booking.client_id].name
+            if booking.client_id in clients
+            else "—"
+        )
+        for booking in bookings
+    }
 
 
 # ---------------------------------------------------------------- закрытие дня

@@ -66,6 +66,23 @@ async def cmd_add(message: Message, session: AsyncSession, state: FSMContext) ->
     await message.answer(ru.ADD_PICK_CLIENT, reply_markup=kb.add_clients(rows))
 
 
+@router.callback_query(F.data == "abadd")
+async def add_from_day(
+    call: CallbackQuery, session: AsyncSession, state: FSMContext
+) -> None:
+    """Та же запись руками, но из списка дня — там она и вспоминается."""
+    master = await _master(call, session)
+    if master is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    await state.clear()
+    await state.set_state(AddBooking.client)
+    rows = await repo.master_clients(session, master.id)
+    await call.message.answer(ru.ADD_PICK_CLIENT, reply_markup=kb.add_clients(rows))
+    await call.answer()
+
+
 @router.callback_query(AddBooking.client, F.data == "abnew")
 async def new_client(call: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(AddBooking.name)
