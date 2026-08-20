@@ -455,3 +455,11 @@ def admin_master_card(master_id: int) -> InlineKeyboardMarkup:
     kb.button(text=ru.BTN_BACK, callback_data="amlist")
     kb.adjust(1)
     return kb.as_markup()
+
+
+def admin_delete_confirm(master_id: int) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_DELETE_YES, callback_data=f"amdel:{master_id}")
+    kb.button(text=ru.BTN_KEEP, callback_data=f"am:{master_id}")
+    kb.adjust(1)
+    return kb.as_markup()

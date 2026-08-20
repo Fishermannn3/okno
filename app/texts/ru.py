@@ -660,3 +660,16 @@ BTN_PHOTO_DIRECTIONS = "Как добраться"
 BTN_PHOTO_WORK = "Мои работы"
 BTN_ABOUT_EDIT = "О материалах"
 BTN_CLEAR_PHOTOS = "Удалить фото"
+
+ADMIN_DELETE_USAGE = "Как пользоваться: /delmaster &lt;slug&gt;"
+ADMIN_DELETE_ASK = (
+    "<b>Удалить мастера?</b>\n\n"
+    "{name} · {slug}\n"
+    "Клиентов: {clients}\n"
+    "Записей: {bookings}\n"
+    "Выручка: {revenue}\n\n"
+    "Вместе с ним исчезнут его услуги, расписание, записи, оплаты, "
+    "фото и отзывы. Отменить это будет нельзя."
+)
+ADMIN_DELETED = "Мастер {name} ({slug}) удалён."
+BTN_DELETE_YES = "Да, удалить навсегда"

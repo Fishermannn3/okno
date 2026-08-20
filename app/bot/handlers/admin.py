@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot import keyboards as kb
 from app.config import settings
 from app.db import repo
+from app.db.models import Master
 from app.domain import fmt
 from app.domain.deeplink import master_link
 from app.logging_setup import get_logger
@@ -272,3 +273,59 @@ async def cmd_grant(message: Message, session: AsyncSession) -> None:
         log.warning("master_notify_failed", master_id=master.id, error=str(exc))
 
     log.info("subscription_granted", master_id=master.id, period=parts[2])
+
+
+# ---------------------------------------------------------------- удаление
+
+
+@router.message(Command("delmaster"))
+async def cmd_delete_master(message: Message, session: AsyncSession) -> None:
+    """/delmaster <slug> — удалить мастера. Спрашивает подтверждение."""
+    if not _is_admin(message):
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(ru.ADMIN_DELETE_USAGE)
+        return
+
+    master = await repo.master_by_slug(session, parts[1])
+    if master is None:
+        await message.answer(ru.ADMIN_NOT_FOUND)
+        return
+
+    now = datetime.now(UTC)
+    card = await repo.admin_master_card(session, master.id, now)
+
+    # Показываем, что именно исчезнет: удаление необратимо.
+    await message.answer(
+        ru.ADMIN_DELETE_ASK.format(
+            name=master.name,
+            slug=master.slug,
+            clients=card["clients"],
+            bookings=card["bookings_total"],
+            revenue=fmt.money(card["revenue"]),
+        ),
+        reply_markup=kb.admin_delete_confirm(master.id),
+    )
+
+
+@router.callback_query(F.data.startswith("amdel:"))
+async def confirm_delete_master(call: CallbackQuery, session: AsyncSession) -> None:
+    if not _is_admin(call):
+        await call.answer()
+        return
+
+    master_id = int(call.data.split(":")[1])
+    master = await session.get(Master, master_id)
+    if master is None:
+        await call.answer(ru.ADMIN_NOT_FOUND, show_alert=True)
+        return
+
+    name, slug = master.name, master.slug
+    await session.delete(master)
+    await session.flush()
+
+    await call.message.edit_text(ru.ADMIN_DELETED.format(name=name, slug=slug))
+    await call.answer()
+    log.info("master_deleted", master_id=master_id, slug=slug)
