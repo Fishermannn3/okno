@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from app.db import repo
+from app.db.enums import BookingStatus
 from app.domain.errors import SlotTaken
 from app.domain.slots import BUFFER_LADDER, DURATION_LADDER, fitting
 from app.services import booking as booking_service
@@ -181,3 +182,49 @@ async def test_reschedule_keeps_the_personal_duration(session):
     assert moved.duration_min == 180
     assert moved.buffer_min == 15
     assert moved.ends_at == moved.starts_at + timedelta(minutes=195)
+
+
+# ---------------------------------------------------------------- отмена мастером
+
+
+async def test_cancel_because_client_wont_come_frees_the_time(session):
+    master, service, client = await setup(session)
+    booking = await booking_service.create_booking(
+        session, master=master, client=client, service=service,
+        starts_at=at(12), now=NOW,
+    )
+
+    await booking_service.cancel_by_master(session, booking, close_time=False, now=NOW)
+
+    days = await booking_service.available_slots(
+        session, master, service, date_from=WORKDAY, date_to=WORKDAY, now=NOW
+    )
+    assert at(12) in [s for day in days for s in day.slots]
+
+
+async def test_cancel_because_master_cannot_closes_the_time(session):
+    """Заболела — значит не освободилась. Пускать туда другую нельзя."""
+    master, service, client = await setup(session)
+    booking = await booking_service.create_booking(
+        session, master=master, client=client, service=service,
+        starts_at=at(12), now=NOW,
+    )
+
+    await booking_service.cancel_by_master(session, booking, close_time=True, now=NOW)
+
+    days = await booking_service.available_slots(
+        session, master, service, date_from=WORKDAY, date_to=WORKDAY, now=NOW
+    )
+    assert at(12) not in [s for day in days for s in day.slots]
+
+
+async def test_cancel_by_master_is_marked_as_such(session):
+    """Отмену мастера и отмену клиентки нельзя путать в отчётах."""
+    master, service, client = await setup(session)
+    booking = await booking_service.create_booking(
+        session, master=master, client=client, service=service,
+        starts_at=at(12), now=NOW,
+    )
+
+    await booking_service.cancel_by_master(session, booking, close_time=False, now=NOW)
+    assert booking.status is BookingStatus.cancelled_by_master

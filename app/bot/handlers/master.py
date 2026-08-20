@@ -159,9 +159,11 @@ async def _show_day(message: Message, session: AsyncSession, *, offset_days: int
 
     text = ru.DAY_HEAD.format(day=label)
     total = Decimal(0)
+    names: dict[int, str] = {}
     for booking in bookings:
         service = await session.get(Service, booking.service_id)
         name = await _client_name(session, booking.client_id)
+        names[booking.client_id] = name
         text += ru.DAY_ROW.format(
             time=fmt.clock(booking.starts_at, tz),
             client=name,
@@ -174,7 +176,9 @@ async def _show_day(message: Message, session: AsyncSession, *, offset_days: int
         total=fmt.money(total),
         count=f"{len(bookings)} {fmt.plural(len(bookings), 'запись', 'записи', 'записей')}",
     )
-    await message.answer(text)
+    # Каждая запись — кнопка: без этого мастеру некуда нажать, чтобы
+    # изменить время, попросить перенести или отменить.
+    await message.answer(text, reply_markup=kb.day_bookings(bookings, tz, names))
 
 
 async def _client_name(session: AsyncSession, client_id: int) -> str:

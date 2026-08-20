@@ -490,3 +490,42 @@ def master_buffer(
         kb.button(text=f"{label}{mark}", callback_data=f"bbf:{booking_id.hex}:{minutes}")
     kb.adjust(4)
     return kb.as_markup()
+
+
+def day_bookings(bookings, tz, names: dict) -> InlineKeyboardMarkup:
+    """Каждая запись дня — кнопка: иначе мастеру некуда нажать."""
+    kb = InlineKeyboardBuilder()
+    for booking in bookings:
+        kb.button(
+            text=f"{fmt.clock(booking.starts_at, tz)} · {names.get(booking.client_id, '—')}",
+            callback_data=f"bk:{booking.id.hex}",
+        )
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def master_booking(booking_id: uuid.UUID) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_CHANGE_TIME, callback_data=f"bkt:{booking_id.hex}")
+    kb.button(text=ru.BTN_ASK_MOVE, callback_data=f"bkm:{booking_id.hex}")
+    kb.button(text=ru.BTN_CANCEL_BOOKING, callback_data=f"bkx:{booking_id.hex}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def master_cancel_confirm(booking_id: uuid.UUID) -> InlineKeyboardMarkup:
+    """Причина решает судьбу времени, поэтому спрашиваем её кнопкой."""
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_CLIENT_WONT_COME, callback_data=f"bkxc:{booking_id.hex}")
+    kb.button(text=ru.BTN_I_CANNOT, callback_data=f"bkxm:{booking_id.hex}")
+    kb.button(text=ru.BTN_KEEP, callback_data=f"bk:{booking_id.hex}")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def client_reschedule(booking_id: uuid.UUID) -> InlineKeyboardMarkup:
+    """Просьба мастера перенести ведёт в тот же выбор времени, что и обычно."""
+    kb = InlineKeyboardBuilder()
+    kb.button(text=ru.BTN_RESCHEDULE, callback_data=f"rs:{booking_id.hex}")
+    kb.adjust(1)
+    return kb.as_markup()

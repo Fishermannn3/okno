@@ -695,3 +695,38 @@ CONFIRMED_FOR_CLIENT = (
 ERR_NO_ROOM = "Столько не влезает: дальше уже занято."
 
 BTN_NO_BUFFER = "Без паузы"
+
+# ---------------------------------------------------------------- запись глазами мастера
+
+MASTER_BOOKING = (
+    "<b>{client}</b>\n{service}\n{when} — {until}\n{duration}{buffer}\n{price}"
+)
+MASTER_BOOKING_BUFFER = " + {buffer} на уборку"
+MASTER_CANCEL_ASK = (
+    "<b>Отменить запись?</b>\n\n{client}\n{service}\n{when}\n\n"
+    "Что случилось? От ответа зависит, освободится это время "
+    "для других или закроется совсем."
+)
+MASTER_CANCELLED_FREE = (
+    "Запись отменена, время снова свободно. {client} получила сообщение."
+)
+MASTER_CANCELLED_CLOSED = (
+    "Запись отменена, время закрыто — записаться в него больше нельзя. "
+    "{client} получила сообщение."
+)
+CANCELLED_BY_MASTER = (
+    "😔 <b>Мастер не сможет вас принять</b>\n\n{service}\n{when}\n\n"
+    "Извините. Выберите другое время, когда будет удобно."
+)
+CANCELLED_PLAIN = "Запись отменена.\n\n{service}\n{when}"
+MASTER_ASKED_MOVE = "Попросила {client} перенести запись."
+ASK_MOVE_FOR_CLIENT = (
+    "🙏 <b>Мастер просит перенести запись</b>\n\n{service}\n{when}\n\n"
+    "Время пока за вами. Выберите новое, когда будет удобно."
+)
+
+BTN_CHANGE_TIME = "Изменить время"
+BTN_ASK_MOVE = "Попросить перенести"
+BTN_CANCEL_BOOKING = "Отменить запись"
+BTN_CLIENT_WONT_COME = "Клиентка не придёт"
+BTN_I_CANNOT = "Я не смогу работать"

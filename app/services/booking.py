@@ -297,3 +297,28 @@ async def set_duration(
 
     return booking
 
+
+
+async def cancel_by_master(
+    session: AsyncSession,
+    booking: Booking,
+    *,
+    close_time: bool,
+    reason: str | None = None,
+    now: datetime | None = None,
+) -> Booking:
+    """Отмена мастером. Причина решает, что станет с освободившимся временем.
+
+    Клиентка предупредила лично — время честно возвращается в продажу.
+    Мастер не может работать — время закрывается вместе с записью: она не
+    освободилась, а занята своим, и пускать туда другую нельзя. Без этого
+    отмена «я заболела» через минуту приводит к новой записи на то же время.
+    """
+    starts_at, ends_at = booking.starts_at, booking.ends_at
+    await cancel_booking(session, booking, by_client=False, reason=reason, now=now)
+
+    if close_time:
+        await repo.add_time_off(
+            session, booking.master_id, starts_at, ends_at, reason or "мастер не смогла"
+        )
+    return booking

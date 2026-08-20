@@ -26,6 +26,7 @@ from app.domain.slots import BUFFER_LADDER, DURATION_LADDER, fitting
 from app.logging_setup import get_logger
 from app.services import booking as booking_service
 from app.texts import ru
+from app.workers import planner
 
 log = get_logger(__name__)
 router = Router(name="confirm")
@@ -182,3 +183,171 @@ async def _tell_client(
         )
     except Exception as exc:  # noqa: BLE001 — мастер не должна страдать из-за клиента
         log.warning("client_notify_failed", client_id=client.id, error=str(exc))
+
+
+# ---------------------------------------------------------------- карточка записи
+
+
+def _card(booking: Booking, service: Service, client: Client, master: Master) -> str:
+    tz = ZoneInfo(master.tz)
+    today = booking.starts_at.astimezone(tz).date()
+    work_ends = booking.starts_at + timedelta(minutes=booking.duration_min)
+    tail = (
+        ru.MASTER_BOOKING_BUFFER.format(buffer=fmt.duration(booking.buffer_min))
+        if booking.buffer_min
+        else ""
+    )
+    return ru.MASTER_BOOKING.format(
+        client=client.name,
+        service=service.title,
+        when=fmt.when(booking.starts_at, tz, today),
+        until=fmt.clock(work_ends, tz),
+        duration=fmt.duration(booking.duration_min),
+        buffer=tail,
+        price=fmt.money(booking.total_due),
+    )
+
+
+@router.callback_query(F.data.startswith("bk:"))
+async def show_booking(call: CallbackQuery, session: AsyncSession) -> None:
+    found = await _own(call, session)
+    if found is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    master, booking, service, client = found
+    await call.message.edit_text(
+        _card(booking, service, client, master), reply_markup=kb.master_booking(booking.id)
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("bkt:"))
+async def change_time(call: CallbackQuery, session: AsyncSession) -> None:
+    """Та же лесенка, что и при подтверждении: клиентка пришла с ремонтом."""
+    found = await _own(call, session)
+    if found is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    master, booking, service, client = found
+    await call.message.edit_text(
+        _card(booking, service, client, master)
+        + ru.ASK_DURATION.format(planned=fmt.duration(booking.duration_min)),
+        reply_markup=await duration_keyboard(session, booking),
+    )
+    await call.answer()
+
+
+# ---------------------------------------------------------------- просьба перенести
+
+
+@router.callback_query(F.data.startswith("bkm:"))
+async def ask_to_move(call: CallbackQuery, session: AsyncSession, bot: Bot) -> None:
+    """Просьба, а не перенос: время выбирает клиентка, оно пока за ней.
+
+    Мастер, работающая на дому, держится на отношениях. Двигать чужой день
+    без спроса — быстрый способ их испортить.
+    """
+    found = await _own(call, session)
+    if found is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    master, booking, service, client = found
+    tz = ZoneInfo(master.tz)
+    today = booking.starts_at.astimezone(tz).date()
+
+    try:
+        await bot.send_message(
+            client.tg_user_id,
+            ru.ASK_MOVE_FOR_CLIENT.format(
+                service=service.title, when=fmt.when(booking.starts_at, tz, today)
+            ),
+            reply_markup=kb.client_reschedule(booking.id),
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("client_notify_failed", client_id=client.id, error=str(exc))
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    await call.message.edit_text(ru.MASTER_ASKED_MOVE.format(client=client.name))
+    await call.answer()
+    log.info("move_requested", booking_id=str(booking.id))
+
+
+# ---------------------------------------------------------------- отмена мастером
+
+
+@router.callback_query(F.data.startswith("bkx:"))
+async def ask_cancel(call: CallbackQuery, session: AsyncSession) -> None:
+    found = await _own(call, session)
+    if found is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    master, booking, service, client = found
+    tz = ZoneInfo(master.tz)
+    today = booking.starts_at.astimezone(tz).date()
+    await call.message.edit_text(
+        ru.MASTER_CANCEL_ASK.format(
+            client=client.name,
+            service=service.title,
+            when=fmt.when(booking.starts_at, tz, today),
+        ),
+        reply_markup=kb.master_cancel_confirm(booking.id),
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("bkxc:"))
+async def cancel_client_wont_come(
+    call: CallbackQuery, session: AsyncSession, bot: Bot
+) -> None:
+    """Клиентка предупредила лично. Время честно возвращается в продажу."""
+    await _cancel(call, session, bot, close_time=False)
+
+
+@router.callback_query(F.data.startswith("bkxm:"))
+async def cancel_master_cannot(
+    call: CallbackQuery, session: AsyncSession, bot: Bot
+) -> None:
+    """Мастер не может работать. Время закрывается вместе с записью."""
+    await _cancel(call, session, bot, close_time=True)
+
+
+async def _cancel(
+    call: CallbackQuery, session: AsyncSession, bot: Bot, *, close_time: bool
+) -> None:
+    found = await _own(call, session)
+    if found is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    master, booking, service, client = found
+    tz = ZoneInfo(master.tz)
+    today = booking.starts_at.astimezone(tz).date()
+    when = fmt.when(booking.starts_at, tz, today)
+    await booking_service.cancel_by_master(
+        session, booking, close_time=close_time, reason=ru.BTN_I_CANNOT if close_time else None
+    )
+    await planner.cancel_reminders(session, booking.id)
+
+    try:
+        await bot.send_message(
+            client.tg_user_id,
+            (ru.CANCELLED_BY_MASTER if close_time else ru.CANCELLED_PLAIN).format(
+                service=service.title, when=when
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("client_notify_failed", client_id=client.id, error=str(exc))
+
+    done = ru.MASTER_CANCELLED_CLOSED if close_time else ru.MASTER_CANCELLED_FREE
+    await call.message.edit_text(done.format(client=client.name))
+    await call.answer()
+    log.info(
+        "booking_cancelled_by_master",
+        booking_id=str(booking.id),
+        time_closed=close_time,
+    )
