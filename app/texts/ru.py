@@ -467,15 +467,26 @@ SUB_ACTIVE = (
     "<b>Подписка</b>\n\n"
     "{state} до {until}\n"
     "Осталось дней: {days}\n\n"
-    "Стоимость: {price} ₽ в месяц"
+    "{prices}"
 )
 SUB_TRIAL_STATE = "Пробный период"
 SUB_PAID_STATE = "Оплачено"
+SUB_LIFETIME = (
+    "<b>Подписка</b>\n\n"
+    "Оплачено навсегда. Больше мы об этом не спросим ❤️"
+)
 SUB_EXPIRED = (
     "<b>Подписка закончилась</b>\n\n"
     "Запись клиентов работает, но выключены напоминания, лист ожидания и "
     "возврат клиентов — то, ради чего бот и нужен.\n\n"
-    "Стоимость: {price} ₽ в месяц"
+    "{prices}"
+)
+#: Три тарифа сразу: выгода видна цифрой, а не на слово.
+SUB_PRICES = (
+    "<b>Сколько стоит</b>\n"
+    "Месяц — {month} ₽\n"
+    "Год — {year} ₽, это {year_month} ₽ в месяц\n"
+    "Навсегда — {lifetime} ₽"
 )
 SUB_HOW_TO_PAY = "\n\nПродлить: {contact}"
 SUB_NO_CONTACT = "\n\nНапишите нам, чтобы продлить."
@@ -492,13 +503,20 @@ SUB_ENDED = (
     "Запись работает как раньше.\n\n"
     "Продлить: /subscription"
 )
-SUB_EXTENDED = "Подписка продлена до {until}."
+SUB_EXTENDED = "Подписка продлена: {until}."
 
 # ---------------------------------------------------------------- админ
 
 ADMIN_GRANTED = "Мастеру {name} ({slug}) продлено до {until}."
 ADMIN_NOT_FOUND = "Мастер не найден."
-ADMIN_USAGE = "Как пользоваться: /grant &lt;slug&gt; &lt;дней&gt;"
+ADMIN_USAGE = (
+    "Как пользоваться:\n"
+    "/grant &lt;slug&gt; месяц\n"
+    "/grant &lt;slug&gt; год\n"
+    "/grant &lt;slug&gt; навсегда\n"
+    "/grant &lt;slug&gt; 45 — произвольное число дней"
+)
+ADMIN_FOREVER = "навсегда"
 ADMIN_MASTER_USAGE = "Как пользоваться: /master &lt;slug&gt;"
 ADMIN_NO_MASTERS = "Мастеров пока нет."
 ADMIN_NEVER = "не было"

@@ -273,19 +273,33 @@ async def profile_save(
 # ---------------------------------------------------------------- подписка
 
 
+def prices_text() -> str:
+    """Годовой тариф показываем и в пересчёте на месяц — выгода цифрой."""
+    return ru.SUB_PRICES.format(
+        month=settings.price_month,
+        year=settings.price_year,
+        year_month=round(settings.price_year / 12),
+        lifetime=settings.price_lifetime,
+    )
+
+
 def subscription_text(master: Master) -> str:
     now = datetime.now(UTC)
     tz = ZoneInfo(master.tz)
+
+    # У оплатившего навсегда спрашивать больше нечего.
+    if subscription.is_lifetime(master):
+        return ru.SUB_LIFETIME
 
     if subscription.is_active(master, now):
         text = ru.SUB_ACTIVE.format(
             state=ru.SUB_TRIAL_STATE if subscription.is_trial(master) else ru.SUB_PAID_STATE,
             until=fmt.day_full(master.plan_until.astimezone(tz).date()),
             days=subscription.days_left(master, now),
-            price=settings.price_month,
+            prices=prices_text(),
         )
     else:
-        text = ru.SUB_EXPIRED.format(price=settings.price_month)
+        text = ru.SUB_EXPIRED.format(prices=prices_text())
 
     if settings.pay_contact:
         text += ru.SUB_HOW_TO_PAY.format(contact=settings.pay_contact)

@@ -29,7 +29,9 @@ class Settings(BaseSettings):
 
     # Подписка
     trial_days: int = Field(default=14)
-    price_month: int = Field(default=990)
+    price_month: int = Field(default=290)
+    price_year: int = Field(default=2000)
+    price_lifetime: int = Field(default=4800)
     pay_contact: str = Field(default="")
 
     # Прочее

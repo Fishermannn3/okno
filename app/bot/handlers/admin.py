@@ -30,6 +30,10 @@ READY_MARK = "🟢"
 PARTIAL_MARK = "🟡"
 COLD_MARK = "🔴"
 
+#: Словами продлевать удобнее, чем считать дни в уме.
+PERIODS = {"месяц": 30, "month": 30, "год": 365, "year": 365}
+FOREVER_WORDS = {"навсегда", "forever", "life"}
+
 
 def _is_admin(message_or_call) -> bool:
     return message_or_call.from_user.id in settings.admins
@@ -221,3 +225,50 @@ def _ago(moment: datetime | None, now: datetime) -> str:
     if moment is None:
         return ru.ADMIN_NEVER
     return fmt.days_ago(moment, now)
+
+
+# ---------------------------------------------------------------- подписка
+
+
+@router.message(Command("grant"))
+async def cmd_grant(message: Message, session: AsyncSession) -> None:
+    """/grant <slug> <дней|месяц|год|навсегда> — продлить после оплаты."""
+    if not _is_admin(message):
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        await message.answer(ru.ADMIN_USAGE)
+        return
+
+    master = await repo.master_by_slug(session, parts[1])
+    if master is None:
+        await message.answer(ru.ADMIN_NOT_FOUND)
+        return
+
+    days = PERIODS.get(parts[2].lower())
+    if days is None and parts[2].isdigit():
+        days = int(parts[2])
+    if days is None and parts[2].lower() not in FOREVER_WORDS:
+        await message.answer(ru.ADMIN_USAGE)
+        return
+
+    tz = ZoneInfo(master.tz)
+    if days is None:
+        await subscription.grant_lifetime(session, master)
+        until = ru.ADMIN_FOREVER
+    else:
+        await subscription.extend(session, master, days)
+        until = fmt.day_full(master.plan_until.astimezone(tz).date())
+
+    await message.answer(
+        ru.ADMIN_GRANTED.format(name=master.name, slug=master.slug, until=until)
+    )
+    try:
+        await message.bot.send_message(
+            master.tg_user_id, ru.SUB_EXTENDED.format(until=until)
+        )
+    except Exception as exc:  # noqa: BLE001 — мастер мог заблокировать бота
+        log.warning("master_notify_failed", master_id=master.id, error=str(exc))
+
+    log.info("subscription_granted", master_id=master.id, period=parts[2])
