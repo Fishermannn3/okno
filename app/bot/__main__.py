@@ -10,6 +10,7 @@ import sys
 from contextlib import suppress
 
 from aiogram import Bot, Dispatcher
+from aiogram.exceptions import TelegramNetworkError
 from sqlalchemy import text
 
 from app.bot import commands, single_instance
@@ -21,6 +22,11 @@ from app.runtime import configure_event_loop
 from app.workers.loop import run_forever
 
 log = get_logger(__name__)
+
+#: Сколько ждать сеть после старта. Docker Desktop поднимает сеть
+#: заметно позже контейнера, особенно на холодной загрузке.
+TELEGRAM_WAIT_SECONDS = 600
+NETWORK_RETRY_SECONDS = 10
 
 
 
@@ -45,13 +51,36 @@ async def _refresh_master_menus(bot: Bot) -> None:
             await commands.apply_for_master(bot, master.tg_user_id)
 
 
+async def wait_for_telegram(bot: Bot):
+    """Ждёт, пока появится связь с Telegram.
+
+    После загрузки Windows сеть поднимается позже контейнера. Раньше бот
+    падал на первом же обращении, Docker его перезапускал, и так по кругу —
+    шесть падений подряд, а снаружи это выглядело как «бот лежит».
+    Отсутствие сети сразу после старта — ожидаемое состояние, а не ошибка.
+    """
+    deadline = TELEGRAM_WAIT_SECONDS
+    while True:
+        try:
+            return await bot.get_me()
+        except TelegramNetworkError as exc:
+            if deadline <= 0:
+                raise
+            log.warning(
+                "waiting_for_network", seconds_left=deadline, error=type(exc).__name__
+            )
+            await asyncio.sleep(NETWORK_RETRY_SECONDS)
+            deadline -= NETWORK_RETRY_SECONDS
+
+
 async def run(bot: Bot, dp: Dispatcher) -> None:
+    me = await wait_for_telegram(bot)
+
     # Вебхук и опрос взаимоисключающи: Telegram ответит 409, если не снять.
     await bot.delete_webhook(drop_pending_updates=True)
     await commands.apply_default(bot)
     await _refresh_master_menus(bot)
 
-    me = await bot.get_me()
     log.info("polling_started", bot=me.username, id=me.id)
     print(f"Бот @{me.username} запущен. Остановить — Ctrl+C")
 
