@@ -463,3 +463,30 @@ def admin_delete_confirm(master_id: int) -> InlineKeyboardMarkup:
     kb.button(text=ru.BTN_KEEP, callback_data=f"am:{master_id}")
     kb.adjust(1)
     return kb.as_markup()
+
+
+def master_duration(
+    booking_id: uuid.UUID, options: list[int], current: int
+) -> InlineKeyboardMarkup:
+    """Лесенка длительностей. Галочка — то, что стоит сейчас."""
+    kb = InlineKeyboardBuilder()
+    for minutes in options:
+        mark = " ✓" if minutes == current else ""
+        kb.button(
+            text=f"{fmt.duration(minutes)}{mark}",
+            callback_data=f"bcf:{booking_id.hex}:{minutes}",
+        )
+    kb.adjust(4)
+    return kb.as_markup()
+
+
+def master_buffer(
+    booking_id: uuid.UUID, options: list[int], current: int
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for minutes in options:
+        label = ru.BTN_NO_BUFFER if minutes == 0 else fmt.duration(minutes)
+        mark = " ✓" if minutes == current else ""
+        kb.button(text=f"{label}{mark}", callback_data=f"bbf:{booking_id.hex}:{minutes}")
+    kb.adjust(4)
+    return kb.as_markup()

@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
+from app.bot.handlers import confirm as confirm_kb
 from app.bot.security import has_access
 from app.db import repo
 from app.db.enums import BookingSource, WaitlistStatus
@@ -243,7 +244,9 @@ async def accept_offer(call: CallbackQuery, session: AsyncSession, bot: Bot) -> 
                 service=service.title,
                 when=fmt.when(booking.starts_at, tz, today),
                 price=fmt.money(booking.total_due),
-            ),
+            )
+            + ru.ASK_DURATION.format(planned=fmt.duration(booking.duration_min)),
+            reply_markup=await confirm_kb.duration_keyboard(session, booking),
         )
     except Exception as exc:  # noqa: BLE001
         log.warning("master_notify_failed", master_id=master.id, error=str(exc))

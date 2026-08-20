@@ -10,6 +10,7 @@ from app.bot.handlers import (
     automation,
     client,
     common,
+    confirm,
     master,
     master_edit,
     master_money,
@@ -75,6 +76,7 @@ async def build_dispatcher() -> Dispatcher:
     dp.include_router(showcase.router)
     dp.include_router(master_money.router)
     dp.include_router(common.router)
+    dp.include_router(confirm.router)
     dp.include_router(automation.router)
     dp.include_router(client.router)
 

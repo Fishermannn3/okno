@@ -119,6 +119,8 @@ async def create_booking(
         service_id=service.id,
         starts_at=starts_at,
         ends_at=starts_at + timedelta(minutes=service.duration_min + service.buffer_min),
+        duration_min=service.duration_min,
+        buffer_min=service.buffer_min,
         business_date=business_date_of(starts_at, tz),
         status=BookingStatus.pending,
         source=source,
@@ -215,7 +217,9 @@ async def reschedule_booking(
         client_id=booking.client_id,
         service_id=service.id,
         starts_at=new_starts_at,
-        ends_at=new_starts_at + timedelta(minutes=service.duration_min + service.buffer_min),
+        ends_at=new_starts_at + timedelta(minutes=booking.duration_min + booking.buffer_min),
+        duration_min=booking.duration_min,
+        buffer_min=booking.buffer_min,
         business_date=business_date_of(new_starts_at, tz),
         status=BookingStatus.pending,
         source=booking.source,
@@ -243,3 +247,53 @@ async def reschedule_booking(
         raise
 
     return moved
+
+#: Дольше рабочего дня подтверждать нечего — это уже не запись, а опечатка.
+MAX_ROOM_MIN = 8 * 60
+
+
+async def room_for(session: AsyncSession, booking: Booking) -> int:
+    """Сколько минут можно занять от начала записи, никому не помешав."""
+    following = await repo.next_busy_start(
+        session, booking.master_id, booking.starts_at, exclude=booking.id
+    )
+    if following is None:
+        return MAX_ROOM_MIN
+    free = int((following - booking.starts_at).total_seconds() // 60)
+    return max(0, min(MAX_ROOM_MIN, free))
+
+
+async def set_duration(
+    session: AsyncSession,
+    booking: Booking,
+    *,
+    duration_min: int,
+    buffer_min: int | None = None,
+) -> Booking:
+    """Меняет длительность записи, сдвигая только её конец.
+
+    Начало неприкосновенно: клиентке уже названо время. Растянуть можно
+    ровно до следующей занятой минуты — дальше база откажет ограничением,
+    и это правильный ответ, а не сбой.
+    """
+    if buffer_min is None:
+        buffer_min = booking.buffer_min
+
+    try:
+        async with session.begin_nested():
+            booking.duration_min = duration_min
+            booking.buffer_min = buffer_min
+            booking.ends_at = booking.starts_at + timedelta(
+                minutes=duration_min + buffer_min
+            )
+            await session.flush()
+    except IntegrityError as exc:
+        # Откат обнулил объект в памяти — без перечитки первое обращение
+        # к полям уйдёт в ленивую загрузку и упадёт.
+        await session.refresh(booking)
+        if _violated(exc) == "bookings_no_overlap":
+            raise SlotTaken from exc
+        raise
+
+    return booking
+

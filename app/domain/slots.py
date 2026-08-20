@@ -167,3 +167,21 @@ def group_by_day(slots: Sequence[datetime], tz: ZoneInfo) -> dict[date, list[dat
     for slot in slots:
         grouped.setdefault(slot.astimezone(tz).date(), []).append(slot)
     return grouped
+
+#: Из чего мастер выбирает время при подтверждении. Полчаса — шаг, который
+#: она держит в голове: «маникюр полтора, наращивание три».
+DURATION_LADDER = (30, 60, 90, 120, 150, 180, 210, 240)
+#: Уборка, дезинфекция, проветрить. Ноль — тоже осмысленный ответ.
+BUFFER_LADDER = (0, 15, 30, 45)
+
+
+def fitting(ladder: tuple[int, ...], current: int, room: int) -> list[int]:
+    """Варианты из лесенки, которые влезают до следующей записи.
+
+    Текущее значение остаётся всегда, даже если не влезает: услуга могла
+    удлиниться после того, как запись уже легла в расписание, и убирать
+    у мастера из виду её собственное число нельзя.
+    """
+    options = {value for value in ladder if value <= room}
+    options.add(current)
+    return sorted(options)

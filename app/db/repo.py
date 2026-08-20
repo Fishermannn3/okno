@@ -102,6 +102,33 @@ async def busy_intervals(
     return [Interval(s, e) for s, e in [*bookings, *time_off]]
 
 
+async def next_busy_start(
+    session: AsyncSession, master_id: int, after: datetime, *, exclude: uuid.UUID
+) -> datetime | None:
+    """Когда мастер занята в следующий раз. None — до конца горизонта свободна.
+
+    Нужно, чтобы при подтверждении предлагать только то время, которое
+    действительно влезает: кнопка «3 часа», после которой база откажет,
+    хуже, чем её отсутствие.
+    """
+    booking_start = await session.scalar(
+        select(func.min(Booking.starts_at)).where(
+            Booking.master_id == master_id,
+            Booking.status.in_(BLOCKING_STATUSES),
+            Booking.starts_at >= after,
+            Booking.id != exclude,
+        )
+    )
+    off_start = await session.scalar(
+        select(func.min(TimeOff.starts_at)).where(
+            TimeOff.master_id == master_id,
+            TimeOff.starts_at >= after,
+        )
+    )
+    moments = [m for m in (booking_start, off_start) if m is not None]
+    return min(moments) if moments else None
+
+
 # ---------------------------------------------------------------- клиенты
 
 

@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.handlers.automation import offer_freed_slot
+from app.bot.handlers.confirm import duration_keyboard
 from app.bot.security import has_access
 from app.db import repo
 from app.db.enums import BookingSource
@@ -280,7 +281,7 @@ async def make_booking(
     await call.answer()
 
     await planner.plan_reminders(session, datetime.now(UTC))
-    await _notify_master(bot, master, booking, service, client.name, tz, today)
+    await _notify_master(session, bot, master, booking, service, client.name, tz, today)
     log.info(
         "booking_created",
         booking_id=str(booking.id),
@@ -323,6 +324,7 @@ async def _offer_alternatives(
 
 
 async def _notify_master(
+    session: AsyncSession,
     bot: Bot,
     master: Master,
     booking: Booking,
@@ -331,6 +333,8 @@ async def _notify_master(
     tz: ZoneInfo,
     today: date,
 ) -> None:
+    """Уведомление сразу с выбором времени: мастер видит имя и знает, сколько
+    у этой клиентки уйдёт на самом деле. Один тап — и расписание честное."""
     try:
         await bot.send_message(
             master.tg_user_id,
@@ -339,7 +343,9 @@ async def _notify_master(
                 service=service.title,
                 when=fmt.when(booking.starts_at, tz, today),
                 price=fmt.money(booking.total_due),
-            ),
+            )
+            + ru.ASK_DURATION.format(planned=fmt.duration(booking.duration_min)),
+            reply_markup=await duration_keyboard(session, booking),
         )
     except Exception as exc:  # noqa: BLE001 — клиент не должен страдать из-за мастера
         log.warning("master_notify_failed", master_id=master.id, error=str(exc))

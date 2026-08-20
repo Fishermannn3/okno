@@ -673,3 +673,25 @@ ADMIN_DELETE_ASK = (
 )
 ADMIN_DELETED = "Мастер {name} ({slug}) удалён."
 BTN_DELETE_YES = "Да, удалить навсегда"
+
+# ---------------------------------------------------------------- подтверждение мастером
+
+ASK_DURATION = (
+    "\n\n<b>Сколько времени займёт?</b>"
+    "\nПо прайсу — {planned}. Нажмите, если у этой клиентки иначе."
+)
+CONFIRMED_HEAD = "✅ <b>Записано</b>\n\n<b>{client}</b>\n{service}\n{when} — {until}\n{duration}"
+ASK_BUFFER = "\n\n<b>Сколько нужно после неё на уборку?</b>"
+BOOKING_SET = (
+    "✅ <b>Записано</b>\n\n"
+    "<b>{client}</b>\n{service}\n{when} — {until}\n"
+    "{duration} работы{buffer}\n\n"
+    "Это время закрыто, записаться в него больше нельзя."
+)
+BOOKING_SET_BUFFER = " и {buffer} на уборку"
+CONFIRMED_FOR_CLIENT = (
+    "✅ <b>Мастер подтвердила запись</b>\n\n{service}\n{when}\nПримерно {duration}"
+)
+ERR_NO_ROOM = "Столько не влезает: дальше уже занято."
+
+BTN_NO_BUFFER = "Без паузы"

@@ -76,8 +76,9 @@ def _insert(conn, master_id, client_id, service_id, start_hour, end_hour, status
         text(
             "INSERT INTO bookings "
             "(id, master_id, client_id, service_id, starts_at, ends_at, business_date, "
+            " duration_min, buffer_min, "
             " status, source, price_amount, discount_amount, points_amount, created_by) "
-            "VALUES (:id, :m, :c, :s, :start, :end, :bd, :status, 'direct', "
+            "VALUES (:id, :m, :c, :s, :start, :end, :bd, 60, 0, :status, 'direct', "
             "        :price, 0, 0, 'client') RETURNING id"
         ),
         {

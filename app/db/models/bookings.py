@@ -10,6 +10,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     Uuid,
@@ -40,6 +41,8 @@ class Booking(Base, CreatedAtMixin):
     __mapper_args__ = {"eager_defaults": True}
     __table_args__ = (
         CheckConstraint("ends_at > starts_at", name="interval_positive"),
+        CheckConstraint("duration_min > 0", name="duration_positive"),
+        CheckConstraint("buffer_min >= 0", name="buffer_non_negative"),
         CheckConstraint(
             "price_amount >= discount_amount + points_amount", name="discounts_within_price"
         ),
@@ -73,6 +76,11 @@ class Booking(Base, CreatedAtMixin):
     starts_at: Mapped[datetime] = mapped_column(nullable=False)
     #: Конец включая буфер — именно он занимает место в расписании.
     ends_at: Mapped[datetime] = mapped_column(nullable=False)
+    #: Сколько идёт сама работа и сколько нужно на уборку после. Снимок с
+    #: услуги в момент записи: мастер правит их при подтверждении, потому что
+    #: одной клиентке нужен час, а другой три, и знает это только она.
+    duration_min: Mapped[int] = mapped_column(Integer, nullable=False)
+    buffer_min: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     #: Календарная дата в часовом поясе мастера. Считать от UTC нельзя:
     #: вечерние записи уедут в соседний день и сломают выручку.
     business_date: Mapped[date] = mapped_column(Date, nullable=False)
