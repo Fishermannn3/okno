@@ -387,3 +387,86 @@ async def revenue_by_source(
         .order_by(func.sum(Booking.total_due).desc())
     )
     return [(source, count, Decimal(total)) for source, count, total in rows]
+
+
+@dataclass(frozen=True, slots=True)
+class PeriodSummary:
+    """Итог за произвольный отрезок. Всё считается от факта, не от плана."""
+
+    first: date
+    last: date
+    visits: int
+    revenue: Decimal
+    paid: Decimal
+    no_shows: int
+    cancelled: int
+    days_closed: int
+    by_source: list[tuple[str, int, Decimal]]
+
+    @property
+    def unpaid(self) -> Decimal:
+        return self.revenue - self.paid
+
+    @property
+    def average(self) -> Decimal:
+        return (self.revenue / self.visits).quantize(Decimal("1")) if self.visits else Decimal(0)
+
+    @property
+    def per_day(self) -> Decimal:
+        span = (self.last - self.first).days + 1
+        return (self.revenue / span).quantize(Decimal("1")) if span else Decimal(0)
+
+
+async def period_summary(
+    session: AsyncSession, master: Master, first: date, last: date
+) -> PeriodSummary:
+    """Сколько заработано, сколько не дошло и сколько ещё не заплачено."""
+    counts = await session.execute(
+        select(
+            Booking.status,
+            func.count(Booking.id),
+            func.coalesce(func.sum(Booking.total_due), 0),
+        )
+        .where(
+            Booking.master_id == master.id,
+            Booking.business_date.between(first, last),
+        )
+        .group_by(Booking.status)
+    )
+    visits = no_shows = cancelled = 0
+    revenue = Decimal(0)
+    for status, count, total in counts:
+        if status is BookingStatus.completed:
+            visits, revenue = count, Decimal(total)
+        elif status is BookingStatus.no_show:
+            no_shows = count
+        elif status in (
+            BookingStatus.cancelled_by_client,
+            BookingStatus.cancelled_by_master,
+        ):
+            cancelled += count
+
+    paid = await session.scalar(
+        select(func.coalesce(func.sum(Payment.amount), 0)).where(
+            Payment.master_id == master.id,
+            Payment.business_date.between(first, last),
+        )
+    )
+    days_closed = await session.scalar(
+        select(func.count(DayClosure.business_date)).where(
+            DayClosure.master_id == master.id,
+            DayClosure.business_date.between(first, last),
+        )
+    )
+
+    return PeriodSummary(
+        first=first,
+        last=last,
+        visits=visits,
+        revenue=revenue,
+        paid=Decimal(paid or 0),
+        no_shows=no_shows,
+        cancelled=cancelled,
+        days_closed=days_closed or 0,
+        by_source=await revenue_by_source(session, master, first, last),
+    )

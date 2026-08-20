@@ -591,3 +591,25 @@ def all_bookings(bookings, tz, names: dict, today: date) -> InlineKeyboardMarkup
     kb.button(text=ru.BTN_ADD_BOOKING, callback_data="abadd")
     kb.adjust(1)
     return kb.as_markup()
+
+
+def close_menu(days: Sequence[tuple[date, int, bool]], today: date) -> InlineKeyboardMarkup:
+    """Дни для закрытия сверху, отрезки для подсчёта снизу."""
+    kb = InlineKeyboardBuilder()
+    for day, count, closed in days:
+        template = ru.CLOSE_DAY_ROW_DONE if closed else ru.CLOSE_DAY_ROW_OPEN
+        kb.button(
+            text=template.format(
+                day=fmt.day_label(day, today),
+                count=f"{count} {fmt.plural(count, 'запись', 'записи', 'записей')}",
+            ),
+            callback_data=f"clday:{fmt.epoch_day(day)}",
+        )
+    kb.button(text=ru.BTN_OTHER_DATE, callback_data="clother")
+    kb.adjust(1)
+    kb.row(
+        InlineKeyboardButton(text=ru.BTN_WEEK, callback_data="clsum:w"),
+        InlineKeyboardButton(text=ru.BTN_MONTH, callback_data="clsum:m"),
+    )
+    kb.row(InlineKeyboardButton(text=ru.BTN_OWN_PERIOD, callback_data="clsum:own"))
+    return kb.as_markup()

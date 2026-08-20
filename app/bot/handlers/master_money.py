@@ -22,7 +22,7 @@ from app.db import repo
 from app.db.enums import PaymentMethod
 from app.db.models import Master
 from app.domain import fmt
-from app.domain.parsing import parse_money
+from app.domain.parsing import parse_money, parse_past_range
 from app.logging_setup import get_logger
 from app.services import money as money_service
 from app.texts import ru
@@ -40,6 +40,8 @@ STATUS_WORDS = {
 
 class DayClosing(StatesGroup):
     picking = State()
+    date = State()
+    period = State()
 
 
 class PlanEdit(StatesGroup):
@@ -66,28 +68,117 @@ async def _client_names(session: AsyncSession, bookings) -> dict[int, str]:
 # ---------------------------------------------------------------- закрытие дня
 
 
+#: Сколько дней назад заглядываем в поисках незакрытых.
+CLOSE_LOOKBACK_DAYS = 7
+
+
 @router.message(Command("close"))
 async def cmd_close(message: Message, session: AsyncSession, state: FSMContext) -> None:
+    """Экран выбора: какой день закрывать или за какой отрезок считать.
+
+    Раньше команда молча бралась за сегодня. Но закрывают вечером, а
+    вспоминают наутро — и вчерашний день оставался незакрытым навсегда,
+    утягивая за собой выручку и данные о неявках.
+    """
+    master = await _master(message, session)
+    if master is None:
+        return
+
+    await state.clear()
+    await message.answer(
+        ru.CLOSE_MENU, reply_markup=await _close_menu(session, master)
+    )
+
+
+async def _close_menu(session: AsyncSession, master: Master):
+    tz = ZoneInfo(master.tz)
+    today = datetime.now(UTC).astimezone(tz).date()
+    first = today - timedelta(days=CLOSE_LOOKBACK_DAYS)
+    overview = await repo.days_overview(session, master.id, first, today)
+
+    rows = []
+    for back in range(CLOSE_LOOKBACK_DAYS + 1):
+        day = today - timedelta(days=back)
+        count, closed = overview.get(day, (0, False))
+        # Сегодня и вчера показываем всегда — за ними приходят чаще всего.
+        # Дальше только то, что забыли закрыть: длинный список бесполезен.
+        if back > 1 and (closed or not count):
+            continue
+        if count or back <= 1:
+            rows.append((day, count, closed))
+    return kb.close_menu(rows, today)
+
+
+@router.callback_query(F.data.startswith("clday:"))
+async def pick_day(
+    call: CallbackQuery, session: AsyncSession, state: FSMContext
+) -> None:
+    master = await _master(call, session)
+    if master is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    day = fmt.from_epoch_day(int(call.data.split(":")[1]))
+    await _open_closing(call.message, session, master, day, state, edit=True)
+    await call.answer()
+
+
+@router.callback_query(F.data == "clother")
+async def ask_other_date(call: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(DayClosing.date)
+    await call.message.edit_text(ru.CLOSE_ASK_DATE)
+    await call.answer()
+
+
+@router.message(DayClosing.date, F.text)
+async def got_other_date(
+    message: Message, session: AsyncSession, state: FSMContext
+) -> None:
     master = await _master(message, session)
     if master is None:
         return
 
     tz = ZoneInfo(master.tz)
     today = datetime.now(UTC).astimezone(tz).date()
-    bookings = await repo.bookings_of_day(session, master.id, today)
+    parsed = parse_past_range(message.text, today)
+    if parsed is None:
+        await message.answer(ru.CLOSE_DATE_UNKNOWN)
+        return
+
+    day = parsed[0]
+    if day > today:
+        await message.answer(ru.CLOSE_DAY_AHEAD)
+        return
+
+    await _open_closing(message, session, master, day, state)
+
+
+async def _open_closing(
+    message: Message,
+    session: AsyncSession,
+    master: Master,
+    day,
+    state: FSMContext,
+    *,
+    edit: bool = False,
+) -> None:
+    tz = ZoneInfo(master.tz)
+    bookings = await repo.bookings_of_day(session, master.id, day)
+    send = message.edit_text if edit else message.answer
 
     if not bookings:
-        await message.answer(ru.CLOSE_EMPTY.format(day=fmt.day_full(today)))
+        await state.clear()
+        await send(ru.CLOSE_EMPTY.format(day=fmt.day_full(day)))
         return
 
     # По умолчанию отмечены все: обычный день проходит без неявок,
     # и мастеру остаётся снять галочку с того, кто не дошёл.
     attended = {b.id.hex for b in bookings}
     await state.set_state(DayClosing.picking)
-    await state.update_data(day=fmt.epoch_day(today), attended=sorted(attended))
+    await state.update_data(day=fmt.epoch_day(day), attended=sorted(attended))
 
-    await message.answer(
-        ru.CLOSE_ASK.format(day=fmt.day_full(today)),
+    await send(
+        ru.CLOSE_ASK.format(day=fmt.day_full(day)),
         reply_markup=kb.day_closing(
             bookings, attended, await _client_names(session, bookings), tz
         ),
@@ -370,3 +461,94 @@ async def cmd_close_yesterday(
             bookings, attended, await _client_names(session, bookings), tz
         ),
     )
+
+
+# ---------------------------------------------------------------- итог за период
+
+
+@router.callback_query(F.data.startswith("clsum:"))
+async def pick_period(
+    call: CallbackQuery, session: AsyncSession, state: FSMContext
+) -> None:
+    master = await _master(call, session)
+    if master is None:
+        await call.answer(ru.ERR_EXPIRED, show_alert=True)
+        return
+
+    what = call.data.split(":")[1]
+    if what == "own":
+        await state.set_state(DayClosing.period)
+        await call.message.edit_text(ru.ASK_PERIOD)
+        await call.answer()
+        return
+
+    tz = ZoneInfo(master.tz)
+    today = datetime.now(UTC).astimezone(tz).date()
+    first = today - timedelta(days=6 if what == "w" else 29)
+    await call.message.edit_text(
+        await _period_report(session, master, first, today)
+    )
+    await call.answer()
+
+
+@router.message(DayClosing.period, F.text)
+async def got_period(
+    message: Message, session: AsyncSession, state: FSMContext
+) -> None:
+    master = await _master(message, session)
+    if master is None:
+        return
+
+    tz = ZoneInfo(master.tz)
+    today = datetime.now(UTC).astimezone(tz).date()
+    parsed = parse_past_range(message.text, today)
+    if parsed is None:
+        await message.answer(ru.PERIOD_UNKNOWN)
+        return
+
+    await state.clear()
+    first, last = parsed
+    # Считать вперёд нечего: будущие записи — это план, а не выручка.
+    await message.answer(await _period_report(session, master, first, min(last, today)))
+
+
+async def _period_report(session: AsyncSession, master: Master, first, last) -> str:
+    summary = await money_service.period_summary(session, master, first, last)
+    period = (
+        fmt.day_full(first)
+        if first == last
+        else f"{fmt.day_full(first)} — {fmt.day_full(last)}"
+    )
+
+    if not summary.visits:
+        return ru.PERIOD_EMPTY.format(period=period)
+
+    text = ru.PERIOD_HEAD.format(period=period) + ru.PERIOD_BODY.format(
+        revenue=fmt.money(summary.revenue),
+        visits=summary.visits,
+        average=fmt.money(summary.average),
+        per_day=fmt.money(summary.per_day),
+    )
+
+    if summary.unpaid > 0:
+        text += ru.PERIOD_UNPAID.format(unpaid=fmt.money(summary.unpaid))
+    if summary.no_shows or summary.cancelled:
+        text += ru.PERIOD_LOSSES.format(
+            no_shows=summary.no_shows, cancelled=summary.cancelled
+        )
+
+    # Незакрытый день выглядит как день без выручки. Лучше сказать прямо,
+    # чем оставить мастера гадать, почему цифра меньше ожидаемой.
+    span = (last - first).days + 1
+    if summary.days_closed < span:
+        text += ru.PERIOD_NOT_CLOSED.format(closed=summary.days_closed, total=span)
+
+    if summary.by_source:
+        text += ru.PERIOD_SOURCES
+        for source, count, total in summary.by_source:
+            text += ru.PERIOD_SOURCE_ROW.format(
+                name=ru.SOURCE_TITLES.get(source, source),
+                count=count,
+                total=fmt.money(total),
+            )
+    return text

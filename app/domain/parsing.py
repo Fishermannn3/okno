@@ -178,3 +178,48 @@ def intervals_to_hours(intervals: list[tuple[time, time]]) -> set[int]:
         last = end.hour if end.minute == 0 else end.hour + 1
         hours.update(range(start.hour, max(last, start.hour + 1)))
     return hours
+
+
+def parse_past_range(text: str, today: date) -> tuple[date, date] | None:
+    """То же, что parse_date_range, но для отчётов — то есть назад во времени.
+
+    Разница в году. Для отпуска «18.08», уже прошедшее, означает следующий
+    год: отдыхать собираются впереди. Для отчёта — наоборот, прошлый: считают
+    то, что было. Один и тот же разбор дал бы пустой отчёт за будущую дату.
+    """
+    cleaned = text.strip().lower()
+    if cleaned in {"сегодня", "today"}:
+        return today, today
+    if cleaned in {"вчера", "yesterday"}:
+        return today - timedelta(days=1), today - timedelta(days=1)
+
+    found = _DATE.findall(cleaned)
+    dates = [d for d in (_to_past_date(item, today) for item in found) if d is not None]
+    if not dates:
+        return None
+    if len(dates) == 1:
+        return dates[0], dates[0]
+    start, end = dates[0], dates[1]
+    return (start, end) if end >= start else (end, start)
+
+
+def _to_past_date(parts: tuple[str, str, str], today: date) -> date | None:
+    day, month, year = parts
+    try:
+        day_i, month_i = int(day), int(month)
+        if year:
+            year_i = int(year)
+            if year_i < 100:
+                year_i += 2000
+        else:
+            year_i = today.year
+        result = date(year_i, month_i, day_i)
+    except ValueError:
+        return None
+    # Дата без года, которой ещё не было — значит, речь про прошлый год.
+    if not year and result > today:
+        try:
+            result = result.replace(year=year_i - 1)
+        except ValueError:
+            return None
+    return result

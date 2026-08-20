@@ -755,3 +755,49 @@ ALL_ROW = "\n{time}–{until}  {client}  ·  {service}  ·  {price}"
 ALL_TOTAL = "\n\nВсего: {count} на {total}"
 ALL_MORE = "\n\nПоказаны ближайшие {shown} из {total}."
 ALL_EMPTY = "Впереди записей нет.\n\nПришлите клиенткам ссылку: /link"
+
+# ---------------------------------------------------------------- закрытие и период
+
+CLOSE_MENU = (
+    "<b>Закрытие дня</b>\n\n"
+    "Отметить, кто пришёл и сколько заплатил — или посчитать выручку "
+    "за отрезок времени."
+)
+CLOSE_DAY_ROW_OPEN = "{day} · {count}"
+CLOSE_DAY_ROW_DONE = "{day} · закрыт"
+CLOSE_ASK_DATE = (
+    "Какой день закрываем?\n\n"
+    "Напишите дату: <code>18.08</code> или <code>18.08.2026</code>"
+)
+CLOSE_DATE_UNKNOWN = "Не разобрал дату. Напишите так: 18.08"
+CLOSE_DAY_AHEAD = "Этот день ещё не наступил — закрывать нечего."
+
+ASK_PERIOD = (
+    "За какой отрезок посчитать?\n\n"
+    "Напишите период: <code>1.08-15.08</code>\n"
+    "Или одну дату: <code>18.08</code>"
+)
+PERIOD_UNKNOWN = "Не разобрал период. Напишите так: 1.08-15.08"
+PERIOD_HEAD = "<b>{period}</b>\n"
+PERIOD_BODY = (
+    "\nВыручка: <b>{revenue}</b>"
+    "\nВизитов: {visits}"
+    "\nСредний чек: {average}"
+    "\nВ среднем за день: {per_day}"
+)
+PERIOD_UNPAID = "\n\nНе оплачено: {unpaid}"
+PERIOD_LOSSES = "\n\nНе дошли: {no_shows} · отмен: {cancelled}"
+PERIOD_NOT_CLOSED = (
+    "\n\nЗакрыто дней: {closed} из {total}. "
+    "Незакрытые дни в выручку не попали."
+)
+PERIOD_SOURCES = "\n\n<b>Откуда записи</b>"
+PERIOD_SOURCE_ROW = "\n{name}: {count} · {total}"
+PERIOD_EMPTY = "<b>{period}</b>\n\nЗа этот отрезок визитов не было."
+
+BTN_TODAY = "Сегодня"
+BTN_YESTERDAY = "Вчера"
+BTN_OTHER_DATE = "Другая дата"
+BTN_WEEK = "За неделю"
+BTN_MONTH = "За месяц"
+BTN_OWN_PERIOD = "Свой период"

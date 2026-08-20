@@ -241,6 +241,31 @@ async def past_bookings_of_client(
     return list(rows)
 
 
+async def days_overview(
+    session: AsyncSession, master_id: int, first: date, last: date
+) -> dict[date, tuple[int, bool]]:
+    """По дню: сколько записей и закрыт ли он. Двумя запросами на весь отрезок."""
+    counts = await session.execute(
+        select(Booking.business_date, func.count(Booking.id))
+        .where(
+            Booking.master_id == master_id,
+            Booking.business_date.between(first, last),
+            Booking.status != BookingStatus.cancelled_by_client,
+            Booking.status != BookingStatus.cancelled_by_master,
+        )
+        .group_by(Booking.business_date)
+    )
+    closed = set(
+        await session.scalars(
+            select(DayClosure.business_date).where(
+                DayClosure.master_id == master_id,
+                DayClosure.business_date.between(first, last),
+            )
+        )
+    )
+    return {day: (count, day in closed) for day, count in counts}
+
+
 async def bookings_with_details(
     session: AsyncSession, bookings: list[Booking]
 ) -> tuple[dict, dict]:
