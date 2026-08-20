@@ -31,6 +31,9 @@ class Client(Base, PkMixin, CreatedAtMixin):
 
     tg_user_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     phone: Mapped[str | None] = mapped_column(String(20))
+    #: Ник в Telegram без собачки. Меняется по воле человека, поэтому
+    #: обновляется при каждом заходе и никогда не служит ключом.
+    username: Mapped[str | None] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     birthday: Mapped[date | None] = mapped_column(Date)
 

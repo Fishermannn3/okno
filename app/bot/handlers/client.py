@@ -248,7 +248,10 @@ async def make_booking(
     today = datetime.now(tz).date()
 
     client = await repo.upsert_client(
-        session, tg_user_id=call.from_user.id, name=call.from_user.full_name
+        session,
+        tg_user_id=call.from_user.id,
+        name=call.from_user.full_name,
+        username=call.from_user.username,
     )
     await repo.upsert_link(session, master.id, client.id)
 
@@ -281,7 +284,10 @@ async def make_booking(
     await call.answer()
 
     await planner.plan_reminders(session, datetime.now(UTC))
-    await _notify_master(session, bot, master, booking, service, client.name, tz, today)
+    await _notify_master(
+        session, bot, master, booking, service,
+        fmt.mention(client.name, client.tg_user_id, client.username), tz, today,
+    )
     log.info(
         "booking_created",
         booking_id=str(booking.id),

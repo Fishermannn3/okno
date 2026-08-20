@@ -6,6 +6,7 @@
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from html import escape
 from zoneinfo import ZoneInfo
 
 MONTHS_GENITIVE = (
@@ -100,3 +101,18 @@ def epoch_day(day: date) -> int:
 
 def from_epoch_day(value: int) -> date:
     return date(1970, 1, 1) + timedelta(days=value)
+
+
+def mention(name: str, tg_user_id: int | None, username: str | None) -> str:
+    """Имя клиента ссылкой на его профиль в Telegram.
+
+    Ник надёжнее числового упоминания: ссылка на @nickname работает всюду,
+    а tg://user?id= — только там, где собеседник уже известен приложению.
+    Призрака, заведённого руками, оставляем текстом: открывать нечего.
+    """
+    safe = escape(name)
+    if username:
+        return f'<a href="https://t.me/{username}">{safe}</a>'
+    if tg_user_id:
+        return f'<a href="tg://user?id={tg_user_id}">{safe}</a>'
+    return safe

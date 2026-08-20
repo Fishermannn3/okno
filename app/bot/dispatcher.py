@@ -12,6 +12,7 @@ from app.bot.handlers import (
     common,
     confirm,
     master,
+    master_add,
     master_edit,
     master_money,
     showcase,
@@ -72,6 +73,7 @@ async def build_dispatcher() -> Dispatcher:
     dp.include_router(admin.router)
     dp.include_router(signup.router)
     dp.include_router(master.router)
+    dp.include_router(master_add.router)
     dp.include_router(master_edit.router)
     dp.include_router(showcase.router)
     dp.include_router(master_money.router)

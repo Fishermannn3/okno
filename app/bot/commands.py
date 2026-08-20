@@ -18,6 +18,7 @@ CLIENT_COMMANDS = [
 ]
 
 MASTER_COMMANDS = [
+    BotCommand(command="add", description="Записать клиента"),
     BotCommand(command="today", description="Записи на сегодня"),
     BotCommand(command="tomorrow", description="Записи на завтра"),
     BotCommand(command="close", description="Закрыть день"),

@@ -67,14 +67,34 @@ async def plan_reminders(session: AsyncSession, now: datetime) -> int:
         )
     )
 
-    paid = {m.id for m in await _active_masters(session, now)}
+    paid = {m.id: m for m in await _active_masters(session, now)}
 
     planned = 0
     for booking in rows:
-        if booking.master_id not in paid:
+        master = paid.get(booking.master_id)
+        if master is None:
             continue
         client = await session.get(Client, booking.client_id)
-        if client is None or client.tg_user_id is None or client.is_bot_blocked:
+        if client is None:
+            continue
+
+        # Клиентки нет в Telegram или она закрыла бота: напомнить ей нечем.
+        # Молчать в этом случае — худший вариант: мастер уверена, что бот
+        # напомнил, и теряет клиента. Пишем ей, чтобы позвонила сама.
+        if client.tg_user_id is None or client.is_bot_blocked:
+            when = booking.starts_at - REMIND_24H
+            if now - LATE_TOLERANCE <= when <= booking.starts_at:
+                created = await outbox.enqueue(
+                    session,
+                    chat_id=master.tg_user_id,
+                    kind="reminder_offline",
+                    dedup_key=f"rem:{booking.id.hex}:reminder_offline",
+                    scheduled_at=max(when, now),
+                    payload={"booking_id": str(booking.id)},
+                    master_id=booking.master_id,
+                    client_id=booking.client_id,
+                )
+                planned += 1 if created else 0
             continue
 
         for kind, offset in (("reminder_24h", REMIND_24H), ("reminder_2h", REMIND_2H)):

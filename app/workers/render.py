@@ -200,9 +200,33 @@ async def _subscription_notice(session: AsyncSession, entry: Outbox) -> Rendered
     return text, None
 
 
+async def _reminder_offline(session: AsyncSession, entry: Outbox) -> Rendered | None:
+    """Напоминание не клиентке, а мастеру: связаться с ней бот не может."""
+    ctx = await _booking_context(session, entry)
+    if ctx is None:
+        return None
+    booking, master, service = ctx
+    if booking.status not in BLOCKING_STATUSES:
+        return None
+
+    tz = ZoneInfo(master.tz)
+    today = datetime.now(UTC).astimezone(tz).date()
+    client = await session.get(Client, booking.client_id)
+    return (
+        ru.REMIND_OFFLINE.format(
+            client=client.name if client else "—",
+            service=service.title,
+            when=fmt.when(booking.starts_at, tz, today),
+            phone=(client.phone if client and client.phone else ru.PROFILE_EMPTY),
+        ),
+        None,
+    )
+
+
 _HANDLERS = {
     "reminder_24h": _reminder_24h,
     "reminder_2h": _reminder_2h,
+    "reminder_offline": _reminder_offline,
     "review_ask": _review_ask,
     "master_morning": _master_morning,
     "reactivation": _reactivation,

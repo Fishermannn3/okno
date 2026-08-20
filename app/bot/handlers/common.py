@@ -55,7 +55,10 @@ async def _greet_client(message: Message, session: AsyncSession, payload) -> Non
         return
 
     client = await repo.upsert_client(
-        session, tg_user_id=message.from_user.id, name=message.from_user.full_name
+        session,
+        tg_user_id=message.from_user.id,
+        name=message.from_user.full_name,
+        username=message.from_user.username,
     )
     link = await repo.upsert_link(session, master.id, client.id)
 

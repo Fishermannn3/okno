@@ -156,7 +156,10 @@ async def join_waitlist(call: CallbackQuery, session: AsyncSession) -> None:
         return
 
     client = await repo.upsert_client(
-        session, tg_user_id=call.from_user.id, name=call.from_user.full_name
+        session,
+        tg_user_id=call.from_user.id,
+        name=call.from_user.full_name,
+        username=call.from_user.username,
     )
     await repo.upsert_link(session, master.id, client.id)
 
@@ -240,7 +243,7 @@ async def accept_offer(call: CallbackQuery, session: AsyncSession, bot: Bot) -> 
         await bot.send_message(
             master.tg_user_id,
             ru.NEW_BOOKING_FOR_MASTER.format(
-                client=client.name,
+                client=fmt.mention(client.name, client.tg_user_id, client.username),
                 service=service.title,
                 when=fmt.when(booking.starts_at, tz, today),
                 price=fmt.money(booking.total_due),

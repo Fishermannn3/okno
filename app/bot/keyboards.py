@@ -529,3 +529,44 @@ def client_reschedule(booking_id: uuid.UUID) -> InlineKeyboardMarkup:
     kb.button(text=ru.BTN_RESCHEDULE, callback_data=f"rs:{booking_id.hex}")
     kb.adjust(1)
     return kb.as_markup()
+
+
+def add_clients(rows: Sequence[tuple[object, object]]) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for _link, client in rows:
+        mark = "" if client.tg_user_id else " ·"
+        kb.button(text=f"{client.name}{mark}", callback_data=f"abc:{client.id}")
+    kb.button(text=ru.BTN_NEW_CLIENT, callback_data="abnew")
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def add_services(items: Sequence[Service]) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for service in items:
+        kb.button(
+            text=f"{service.title} · {fmt.money(service.price)}",
+            callback_data=f"abs:{service.id}",
+        )
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def add_days(available: Sequence[tuple[date, int]], today: date) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for day, _count in available[:DAYS_SHOWN]:
+        kb.button(
+            text=fmt.day_label(day, today), callback_data=f"abd:{fmt.epoch_day(day)}"
+        )
+    kb.adjust(1)
+    return kb.as_markup()
+
+
+def add_times(slots: Sequence[datetime], tz: ZoneInfo) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for slot in slots:
+        kb.button(
+            text=fmt.clock(slot, tz), callback_data=f"abt:{fmt.epoch_minutes(slot)}"
+        )
+    kb.adjust(TIMES_PER_ROW)
+    return kb.as_markup()

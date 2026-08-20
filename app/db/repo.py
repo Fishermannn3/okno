@@ -136,16 +136,45 @@ async def client_by_tg(session: AsyncSession, tg_user_id: int) -> Client | None:
     return await session.scalar(select(Client).where(Client.tg_user_id == tg_user_id))
 
 
-async def upsert_client(session: AsyncSession, *, tg_user_id: int, name: str) -> Client:
+async def upsert_client(
+    session: AsyncSession, *, tg_user_id: int, name: str, username: str | None = None
+) -> Client:
     client = await client_by_tg(session, tg_user_id)
     if client is None:
-        client = Client(tg_user_id=tg_user_id, name=name, is_bot_blocked=False)
+        client = Client(
+            tg_user_id=tg_user_id, name=name, username=username, is_bot_blocked=False
+        )
         session.add(client)
         await session.flush()
-    elif client.is_bot_blocked:
+        return client
+
+    if client.is_bot_blocked:
         # Раз написал — значит разблокировал бота.
         client.is_bot_blocked = False
+    # Ник меняют, и старый в ссылке ведёт в никуда или к чужому человеку.
+    if username != client.username:
+        client.username = username
     return client
+
+
+async def create_ghost_client(
+    session: AsyncSession, *, name: str, phone: str | None = None
+) -> Client:
+    """Клиентка, которой нет в Telegram: пришла из инстаграма или по звонку.
+
+    Телефон нужен не для связи, а чтобы позже узнать её же, когда она
+    всё-таки откроет бота по ссылке мастера, и не завести второй карточкой.
+    """
+    client = Client(tg_user_id=None, name=name, phone=phone, is_bot_blocked=False)
+    session.add(client)
+    await session.flush()
+    return client
+
+
+async def client_by_phone(session: AsyncSession, phone: str) -> Client | None:
+    return await session.scalar(
+        select(Client).where(Client.phone == phone, Client.tg_user_id.is_(None))
+    )
 
 
 async def link_of(

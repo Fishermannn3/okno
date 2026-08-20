@@ -78,7 +78,7 @@ def _head(booking: Booking, service: Service, client: Client, master: Master) ->
     today = booking.starts_at.astimezone(tz).date()
     work_ends = booking.starts_at + timedelta(minutes=booking.duration_min)
     return ru.CONFIRMED_HEAD.format(
-        client=client.name,
+        client=fmt.mention(client.name, client.tg_user_id, client.username),
         service=service.title,
         when=fmt.when(booking.starts_at, tz, today),
         until=fmt.clock(work_ends, tz),
@@ -198,7 +198,7 @@ def _card(booking: Booking, service: Service, client: Client, master: Master) ->
         else ""
     )
     return ru.MASTER_BOOKING.format(
-        client=client.name,
+        client=fmt.mention(client.name, client.tg_user_id, client.username),
         service=service.title,
         when=fmt.when(booking.starts_at, tz, today),
         until=fmt.clock(work_ends, tz),
@@ -291,7 +291,7 @@ async def ask_cancel(call: CallbackQuery, session: AsyncSession) -> None:
     today = booking.starts_at.astimezone(tz).date()
     await call.message.edit_text(
         ru.MASTER_CANCEL_ASK.format(
-            client=client.name,
+            client=fmt.mention(client.name, client.tg_user_id, client.username),
             service=service.title,
             when=fmt.when(booking.starts_at, tz, today),
         ),
