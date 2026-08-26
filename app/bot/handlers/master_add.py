@@ -274,7 +274,7 @@ async def pick_time(
     )
     if client.tg_user_id is None:
         text += ru.ADD_DONE_OFFLINE.format(client=client.name)
-    text += ru.ASK_DURATION.format(planned=fmt.duration(booking.duration_min))
+    text += ru.ASK_WORK_TIME.format(planned=fmt.duration(booking.duration_min))
 
     await call.message.edit_text(
         text, reply_markup=await duration_keyboard(session, booking)

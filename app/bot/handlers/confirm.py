@@ -110,7 +110,7 @@ async def set_work_time(call: CallbackQuery, session: AsyncSession, bot: Bot) ->
 
     room = await booking_service.room_for(session, booking) - booking.duration_min
     await call.message.edit_text(
-        _head(booking, service, client, master) + ru.ASK_BUFFER,
+        _head(booking, service, client, master) + ru.ASK_CLEANUP_TIME,
         reply_markup=kb.master_buffer(
             booking.id, fitting(BUFFER_LADDER, booking.buffer_min, room), booking.buffer_min
         ),
@@ -233,7 +233,7 @@ async def change_time(call: CallbackQuery, session: AsyncSession) -> None:
     master, booking, service, client = found
     await call.message.edit_text(
         _card(booking, service, client, master)
-        + ru.ASK_DURATION.format(planned=fmt.duration(booking.duration_min)),
+        + ru.ASK_WORK_TIME.format(planned=fmt.duration(booking.duration_min)),
         reply_markup=await duration_keyboard(session, booking),
     )
     await call.answer()

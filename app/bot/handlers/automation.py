@@ -248,7 +248,7 @@ async def accept_offer(call: CallbackQuery, session: AsyncSession, bot: Bot) -> 
                 when=fmt.when(booking.starts_at, tz, today),
                 price=fmt.money(booking.total_due),
             )
-            + ru.ASK_DURATION.format(planned=fmt.duration(booking.duration_min)),
+            + ru.ASK_WORK_TIME.format(planned=fmt.duration(booking.duration_min)),
             reply_markup=await confirm_kb.duration_keyboard(session, booking),
         )
     except Exception as exc:  # noqa: BLE001
