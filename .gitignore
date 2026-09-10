@@ -26,3 +26,9 @@ redisdata/
 caddy_data/
 caddy_config/
 logs/
+
+# Дампы базы: в них имена, телефоны и домашние адреса мастеров.
+# Сервер по DEPLOY.md пишет их в ~/okno/backups — то есть внутрь репозитория.
+backups/
+*.sql
+*.sql.gz
